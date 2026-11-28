@@ -31,6 +31,7 @@
 //	$C -diff ID|SUBSTR   # full tree/Lua/error diff for one file
 //	$C ref -lint         # reference moonc -l results (ref-lint/, Docker)
 //	$C -lint             # compare the Go linter (see lint.go)
+//	$C -emmylua          # check the EmmyLua stubs and annotations (emmylua.go)
 //
 // Without the corpus sources (CI; see pinned.go and testdata/corpus/):
 //
@@ -133,6 +134,8 @@ func main() {
 		err = showLintDiff(*flagCorpus, *flagDiff)
 	case *flagLint:
 		err = runLint(*flagCorpus)
+	case *flagEmmyLua:
+		err = runEmmyLua(*flagCorpus)
 	case *flagDiff != "":
 		err = showDiff(*flagCorpus, *flagDiff)
 	default:
