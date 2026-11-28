@@ -87,6 +87,7 @@ var DataDeps = []DataDep{
 	{"luamerge/internal/parse", []string{"luamerge/testdata/"}},
 	{"luamerge/internal/transform", []string{"luamerge/testdata/"}},
 	{"moonscript/parse", []string{"moonscript/testdata/parse/"}},
+	{"moonscript/emmylua", []string{"moonscript/testdata/emmylua/", "moonscript/testdata/spec/"}},
 	{"luascope/globals", []string{luaArchives, "luascope/testdata/golden/"}},
 	{"moonscript/runtime", GenerateFiles},
 	{"internal/tools/luabench", []string{"moonscript/testdata/bench/"}},

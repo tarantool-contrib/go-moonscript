@@ -72,7 +72,8 @@ env:
   # go-luamerge; v1.8.0 needs go >= 1.26.0.
   GOVULNCHECK_VERSION: v1.8.0
   GORELEASER_VERSION: v2.13.3
-  # luamerge's tests run every bundle on each Lua interpreter on PATH and
+  # luamerge's tests run every bundle on each Lua interpreter on PATH (and
+  # moonscript/emmylua's run the compiled modules its stubs describe) and
   # skip when there is none; listing the interpreters the jobs install makes
   # a missing one fail those tests instead (see luamerge/internal/luatest).
   # Each name is also the Ubuntu package that provides it.
@@ -217,7 +218,7 @@ jobs:
           cache-key: test
 
       - uses: ./.github/actions/lua
-        if: needs.changes.outputs.luamerge == 'true'
+        if: needs.changes.outputs.luamerge == 'true' || contains(needs.changes.outputs.packages, './moonscript/emmylua')
         with:
           interpreters: ${{ env.LUATEST_INTERPRETERS }}
 
