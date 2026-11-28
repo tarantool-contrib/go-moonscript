@@ -1,0 +1,11 @@
+# The doc errors of the Tarantool annotation corpus: see corpus_test.go.
+tarantool_healthcheck-role/test/helpers/integration.lua:22:70 syntax-error expected TkRightParen, but get TkColon
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:211:178 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:212:137 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:236:178 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:237:137 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:333:179 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:334:138 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:350:179 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/schema.lua:351:138 syntax-error expected TkRightParen, but get TkRightBrace
+tarantool_tarantool-vscode/tarantool-annotations/Library/box/space.lua:573:20 doc-syntax-error expect type
