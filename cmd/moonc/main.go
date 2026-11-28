@@ -19,6 +19,7 @@ import (
 	moonscript "github.com/tarantool-contrib/go-moonscript/moonscript"
 	"github.com/tarantool-contrib/go-moonscript/moonscript/ast"
 	"github.com/tarantool-contrib/go-moonscript/moonscript/compiler"
+	"github.com/tarantool-contrib/go-moonscript/moonscript/emmylua"
 	"github.com/tarantool-contrib/go-moonscript/moonscript/lint"
 	"github.com/tarantool-contrib/go-moonscript/moonscript/parse"
 )
@@ -34,7 +35,8 @@ const usageHead = `Usage: %PROG%
        ([--lint-stage {global_access,unused,constant_assign,import_overwrite}] | [--exclude-lint-stage {global_access,unused,constant_assign,import_overwrite}])
        ([-t <output_to>] | [-o <o>] | [-p] | [-T] | [-b] | [-X]) [-h]
        [-l] [--lint-format {default,compact}] [-v] [-w] [--correlate]
-       [--transform <transform>] [-]`
+       [--transform <transform>] [--emmylua-stubs <dir>]
+       [--emmylua-annotate] [-]`
 
 const usageArgs = `
        <file/directory> [<file/directory>] ...`
@@ -60,6 +62,8 @@ Options:
    --correlate           Write output where line numbers match the source line numbers
    --transform <transform>
                          Transform syntax tree with module
+   --emmylua-stubs <dir> Write the EmmyLua stub of each module into <dir>, placed as -t places the compiled files
+   --emmylua-annotate    Write EmmyLua annotations into the compiled code
             -t <output_to>,
    --output-to <output_to>
                          Specify where to place compiled files
@@ -97,6 +101,8 @@ func init() {
 	add(&optSpec{key: "watch"}, "-w", "--watch")
 	add(&optSpec{key: "correlate"}, "--correlate")
 	add(&optSpec{key: "transform", takes: true}, "--transform")
+	add(&optSpec{key: "emmylua_stubs", takes: true}, "--emmylua-stubs")
+	add(&optSpec{key: "emmylua_annotate"}, "--emmylua-annotate")
 	add(&optSpec{key: "output_to", takes: true, mutex: 2}, "-t", "--output-to")
 	add(&optSpec{key: "o", takes: true, mutex: 2}, "-o")
 	add(&optSpec{key: "p", mutex: 2}, "-p")
@@ -317,6 +323,10 @@ func parseArgs(prog string, args []string) *cliOpts {
 	}
 	p.close()
 
+	if p.opts.flags["correlate"] && p.opts.flags["emmylua_annotate"] {
+		p.error("option '--emmylua-annotate' can not be used together with option '--correlate'")
+	}
+
 	if !p.readStdin && len(p.opts.files) == 0 {
 		p.error("missing argument 'file/directory'")
 	}
@@ -396,6 +406,12 @@ type compileOpts struct {
 	showPosmap    bool
 	showParseTree bool
 	correlate     bool
+	// annotate writes EmmyLua annotations into the code
+	annotate bool
+	// stub, when set, receives the module's EmmyLua stub; module is the
+	// module's name for the stub and the annotations ("" unknown)
+	stub   *string
+	module string
 }
 
 // errHandled is compile_file_text's `true` result: an option like -T
@@ -407,7 +423,17 @@ var errHandled = errors.New("handled")
 func compileFileText(text string, opts compileOpts) (string, error) {
 	parseStart := time.Now()
 
-	tree, err := parse.String(text)
+	var tree *ast.Node
+	var file *parse.File
+	var err error
+	if opts.annotate || opts.stub != nil {
+		file, err = parse.Parse(text, parse.Options{Comments: true})
+		if file != nil {
+			tree = file.Tree
+		}
+	} else {
+		tree, err = parse.String(text)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -418,12 +444,23 @@ func compileFileText(text string, opts compileOpts) (string, error) {
 		return "", errHandled
 	}
 
-	compileStart := time.Now()
-
-	code, posmap, cerr := compiler.Tree(tree, compiler.Options{
+	// the stub and the annotations read the tree before the compiler
+	// transforms it
+	var stub string
+	copts := compiler.Options{
 		Correlate: opts.correlate,
 		Source:    text,
-	})
+	}
+	if opts.stub != nil {
+		stub = emmylua.StubFile(text, file, emmylua.Options{Module: opts.module})
+	}
+	if opts.annotate {
+		copts.Annotate = emmylua.Annotations(text, file, emmylua.Options{Module: opts.module})
+	}
+
+	compileStart := time.Now()
+
+	code, posmap, cerr := compiler.Tree(tree, copts)
 	if cerr != nil {
 		return "", errors.New(compiler.FormatError(cerr.Msg, cerr.Pos, text))
 	}
@@ -449,6 +486,9 @@ func compileFileText(text string, opts compileOpts) (string, error) {
 		return "", errHandled
 	}
 
+	if opts.stub != nil {
+		*opts.stub = stub
+	}
 	return code, nil
 }
 
@@ -475,12 +515,16 @@ func writeFile(fname, code string) error {
 	return nil
 }
 
-func compileAndWrite(src, dest string, opts compileOpts) error {
+func compileAndWrite(src, dest, stubDest string, opts compileOpts) error {
 	text, err := os.ReadFile(src)
 	if err != nil {
 		return errors.New("Can't find file") //nolint:staticcheck // ST1005: user-visible message of upstream moonc
 	}
 
+	var stub string
+	if stubDest != "" {
+		opts.stub = &stub
+	}
 	code, err := compileFileText(string(text), opts)
 	if err != nil {
 		if errors.Is(err, errHandled) {
@@ -489,12 +533,30 @@ func compileAndWrite(src, dest string, opts compileOpts) error {
 		return err
 	}
 
+	if stubDest != "" {
+		if err := writeFile(stubDest, strings.TrimSuffix(stub, "\n")); err != nil {
+			return err
+		}
+	}
+
 	if opts.print {
 		fmt.Println(code)
 		return nil
 	}
 
 	return writeFile(dest, code)
+}
+
+// moduleName is the name require takes for the module at path, found in
+// the directory argument base ("" for a file argument): as if base were
+// a root of package.path, or the current directory for a file.
+func moduleName(path, base string) string {
+	if base != "" {
+		path = strings.TrimPrefix(path, normalizeDir(base))
+	} else if isAbsPath(path) {
+		path = parseFile(path)
+	}
+	return emmylua.ModuleName(path)
 }
 
 // --- bin/moonc -------------------------------------------------------------------
@@ -532,7 +594,9 @@ func scanDirectory(root string, collected []string) []string {
 	return collected
 }
 
-type fileTuple struct{ src, target string }
+// fileTuple is an input and its targets: the compiled file and, with
+// --emmylua-stubs, the stub; module is its module name.
+type fileTuple struct{ src, target, stub, module string }
 
 func unsupported(what string) {
 	fmt.Fprintf(os.Stderr, "%s is not supported by this port of moonc\n", what)
@@ -613,14 +677,23 @@ func lintFiles(files []fileTuple, stderr io.Writer, opts lint.Options) int {
 // arguments, without duplicate targets.
 func collectFiles(opts *cliOpts) []fileTuple {
 	outputTo, hasOutputTo := opts.values["output_to"]
+	stubsTo, hasStubs := opts.values["emmylua_stubs"]
+	stub := func(path, base string, hasBase bool) string {
+		if !hasStubs {
+			return ""
+		}
+		return pathToTarget(path, stubsTo, base, true, hasBase)
+	}
 	var files []fileTuple
 	for _, input := range opts.files {
 		if isDir(input) {
 			for _, sub := range scanDirectory(input, nil) {
-				files = append(files, fileTuple{sub, pathToTarget(sub, outputTo, input, hasOutputTo, true)})
+				files = append(files, fileTuple{sub, pathToTarget(sub, outputTo, input, hasOutputTo, true),
+					stub(sub, input, true), moduleName(sub, input)})
 			}
 		} else {
-			files = append(files, fileTuple{input, pathToTarget(input, outputTo, "", hasOutputTo, false)})
+			files = append(files, fileTuple{input, pathToTarget(input, outputTo, "", hasOutputTo, false),
+				stub(input, "", false), moduleName(input, "")})
 		}
 	}
 
@@ -648,6 +721,10 @@ func main() {
 			fmt.Fprint(os.Stderr, "stdin can't be used with --watch or --output-to\n")
 			os.Exit(1)
 		}
+		if _, ok := opts.values["emmylua_stubs"]; ok {
+			fmt.Fprint(os.Stderr, "stdin can't be used with --emmylua-stubs\n")
+			os.Exit(1)
+		}
 
 		textBytes, _ := io.ReadAll(os.Stdin)
 		text := string(textBytes)
@@ -665,6 +742,7 @@ func main() {
 			showPosmap:    flags["X"],
 			showParseTree: flags["T"],
 			correlate:     flags["correlate"],
+			annotate:      flags["emmylua_annotate"],
 		})
 		if err != nil && !errors.Is(err, errHandled) {
 			fmt.Fprint(os.Stderr, err.Error()+"\n")
@@ -702,13 +780,15 @@ func main() {
 			target = outFile
 		}
 
-		err := compileAndWrite(f.src, target, compileOpts{
+		err := compileAndWrite(f.src, target, f.stub, compileOpts{
 			print:         flags["p"],
 			fname:         f.src,
 			benchmark:     flags["b"],
 			showPosmap:    flags["X"],
 			showParseTree: flags["T"],
 			correlate:     flags["correlate"],
+			annotate:      flags["emmylua_annotate"],
+			module:        f.module,
 		})
 		if err != nil {
 			fmt.Fprint(os.Stderr, f.src+"\t"+err.Error()+"\n")
