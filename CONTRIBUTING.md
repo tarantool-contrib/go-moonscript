@@ -124,6 +124,7 @@ generated reference output.
 | `moonscript/parse/` | the parser; `parser_gen.go` is generated from `internal/grammar` |
 | `moonscript/compiler/` | transforms and code generation (`moonscript/transform`, `moonscript/compile`) |
 | `moonscript/lint/` | the linter (`moonscript/cmd/lint.moon`) |
+| `moonscript/emmylua/` | EmmyLua stubs and annotations of the compiled modules (`moonc --emmylua-stubs`, `--emmylua-annotate`), not in upstream |
 | `moonscript/runtime/` | the Lua runtime modules on the fork; `moonscript/runtime/lua` is generated from `moonscript/runtime/moonsrc` |
 | `moonscript/testdata/` | MoonScript's reference outputs: specs, parse trees, lint reports, `moon` runs, the corpus manifest |
 | `cmd/moonc`, `cmd/moon` | the commands |
@@ -174,6 +175,19 @@ Then regenerate what a change affects:
 | `scripts/gen-compat-ref.sh` | `lua/testdata/compat/ref/`: Lua behaviour tests of the VM |
 | `scripts/gen-pattern-fuzz.sh` | the pattern-matching differential test (`lib_pattern_fuzz.lua`) |
 | `scripts/gen-luasuites-ref.sh` | `internal/luasuites/testdata/`: the Lua 5.1 and LuaJIT test suites' references and the ledger (`--ledger`: the ledger only) |
+
+The EmmyLua stubs and annotations (`moonscript/emmylua`) have golden files
+in `moonscript/testdata/emmylua/` (`go test ./moonscript/emmylua -update`
+rewrites them); `scripts/check-emmylua.sh` checks them with emmylua_check
+0.25.1 in Docker (the image `emmylua-oracle:0.25.1`, built from
+`scripts/emmylua/Dockerfile` when missing): the stubs and the annotated
+Lua have no diagnostic about their annotations, and the Lua code of
+`moonscript/testdata/emmylua/consumers/`, which uses the stubs, gets the
+diagnostics its `-- want:` comments name and no other (with the modules'
+compiled Lua in the workspace too). Run it after a change of the stubs or
+the annotations. `corpus -emmylua -emmylua-out DIR -emmylua-oracle
+emmylua-oracle:0.25.1` does it over the corpus (see
+[`internal/tools/corpus/emmylua.go`](internal/tools/corpus/emmylua.go)).
 
 A regenerated reference output that changes is a change of upstream
 behaviour, which shouldn't happen: look at the diff before committing it.

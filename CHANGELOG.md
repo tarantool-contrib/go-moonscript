@@ -57,6 +57,23 @@ of the Go Lua tooling of tarantool-contrib.
   output formats.
 - `moonc`, with upstream's options: `-p`, `-o`, `-t`, `-T`, `-X`, `-b`,
   `--correlate`, stdin, directories, and the same usage and error texts.
+- EmmyLua for the compiled modules (#6): `moonc --emmylua-stubs DIR`
+  writes a `---@meta` stub per module (its classes as an instance type and
+  a class object type, with the constructor, methods, fields, class
+  variables and `__name`, `__base`, `__parent`, `__class`; its functions'
+  parameters, a default making one optional; the globals of `export`; the
+  value the file returns), and `moonc --emmylua-annotate` writes the same
+  annotations into the compiled Lua, the line map counting them. The
+  EmmyLua annotations written in the `.moon` comments (`---@param`,
+  `---@return`, `---@class`, any `---@` tag, `---|` and `---`
+  descriptions) bind by EmmyLua's rule and go in as written, replacing the
+  generated ones. Go API: `moonscript.EmmyLuaStub`,
+  `moonscript.Options.EmmyLuaAnnotate`, package `moonscript/emmylua`, and
+  `parse.Parse` with `parse.Options{Comments: true}`, which keeps the
+  comments of the source (the tree is the same). Checked with
+  emmylua_check 0.25.1 (`scripts/check-emmylua.sh`), against the compiled
+  Lua running on Lua 5.1, LuaJIT and the VM, and over the corpus
+  (`corpus -emmylua`).
 - `moon` and the `runtime` package: MoonScript on gopher-lua, with the
   upstream Lua modules (`moonscript`, `moonscript.base`, `moonscript.errors`,
   `moonscript.util`, `moon`, ...), the `.moon` loader, line tables and

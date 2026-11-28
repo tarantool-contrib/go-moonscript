@@ -117,6 +117,8 @@ moonc -T hello.moon           # print the parse tree
 moonc -X hello.moon           # print the Lua line -> source position map
 moonc -l src/                 # lint instead of compiling
 moonc -h                      # all options
+moonc --emmylua-stubs stubs/ src/   # also write an EmmyLua stub per module
+moonc --emmylua-annotate -p f.moon  # EmmyLua annotations in the Lua code
 ```
 
 A file that fails to compile is reported on standard error, as
@@ -137,6 +139,132 @@ return {
   },
 }
 ```
+
+### EmmyLua stubs and annotations
+
+`moonc --emmylua-stubs DIR` also writes, for each module it compiles, an
+[EmmyLua](https://github.com/EmmyLuaLs/emmylua-analyzer-rust) `---@meta`
+stub: the declarations of what the module provides, for the Lua code that
+uses it, in emmylua, LuaLS and other tools that read EmmyLua annotations.
+The stub of `src/a/b.moon` goes where `-t DIR` would put its compiled
+file, `DIR/src/a/b.lua`. The stub directory is a definitions root for the
+tools, not for the runtime: make the directory of the stubs that matches a
+root of `package.path` a library of the tool (here `DIR/src`, as in
+`"workspace": {"library": ["DIR/src"]}` of `.emmyrc.json`), and keep it out
+of `package.path`.
+
+From the code's structure, a stub declares:
+
+```moonscript
+class Foo extends Bar
+  @count: 0
+  new: (name) => @name = name
+  greet: (whom = "you") => "hi " .. whom
+
+Foo
+```
+
+```lua
+---@meta
+
+---@class Foo: Bar
+---@field name any
+---@field __class Foo.Class
+local Foo = {}
+
+---@param whom? any
+---@return any
+function Foo:greet(whom) end
+
+---@class Foo.Class: Bar.Class
+---@overload fun(name: any): Foo
+---@field count any
+---@field __name string
+---@field __base Foo
+---@field __parent Bar.Class
+---@field __inherited? fun(self: Foo.Class, child: table)
+local FooClass = {}
+
+---@param self Foo
+---@param name any
+function FooClass.__init(self, name) end
+
+return FooClass
+```
+
+- a class is two types: its instances (`Foo`: the fields assigned to
+  `@name` in `new`, and as optional ones in the other methods, the methods,
+  the values of the class body, `__class`) and its class object
+  (`Foo.Class`: the constructor as an `---@overload`, the class variables
+  and functions, `__name`, `__base`, `__parent`, `__init`). Neither claims
+  the other's members (a class object also reaches the methods, through its
+  `__index`, but does not declare them). A class of the module that is
+  the parent is named as it is; another module's, by the name of the
+  parent expression (`extends Bar`, `extends lapis.Application`), whose
+  stub declares it;
+- a function: its parameters (a default value makes one optional, `x?`,
+  but does not type it) and as many `any` results as it returns;
+- the globals of `export` (and of `export *`, `export ^`);
+- the value the file returns, what `require` gives: a class (its class
+  object), a function, a table (its fields, `M = {}` filled by `M.name =
+  ...` too, a class `---@class` named after the module), another module.
+
+Anything else is `any`. The stub's `---@meta` names no module, the tool
+names it after the stub's path: emmylua 0.25.1 resolves a `require` to the
+first file it registered for the module, and it registers a meta file that
+names its module after the module's other files, so the module's compiled
+Lua, when the tool sees it under the same module name, would win.
+
+Annotations written in the MoonScript comments are passed through as
+written:
+
+```moonscript
+---Formats a value.
+---@param value any
+---@param width? integer the width, 8 by default
+---@return string
+format = (value, width = 8) -> ...
+```
+
+- the annotation lines are the comments that start with `---` (not
+  `----`): any `---@` tag, `---|` lines and `---` descriptions;
+- they bind as EmmyLua binds them in Lua: the comments that fill
+  consecutive lines on their own make a block (a blank line or a line of
+  code ends it), and the block belongs to the statement, class member or
+  table field on the line right after it. A comment after code on its line
+  belongs to nothing;
+- a written `---@param name` replaces the generated one of the same name,
+  a written `---@class Name` names the class (and `Name.Class` its class
+  object), the written `---@return` lines replace all the generated ones,
+  in their order; a written `---@overload` in a class's block, and a
+  written `---@field` of a class variable, go to the class object;
+  `---@type T` on a field, a class variable or a value types it; the
+  constructor's `---@overload` repeats the types of `new`'s written
+  `---@param` lines;
+- the blocks that declare types (`---@class`, `---@alias`, `---@enum`)
+  bound to nothing the stub declares are written apart.
+
+The annotations are not checked (a malformed one goes into the stub as it
+is).
+
+`moonc --emmylua-annotate` writes the same annotations (written and
+generated) into the compiled Lua, before the declarations they describe,
+so that tools see the types in the compiled code too: a function's before
+the line that assigns it (and the `@type`, `@deprecated`, ... of a local
+function before its `local f` line), a class's object type before its
+code, its instance type before its base table, the class object's local
+and value cast to its type (`--[[@as Foo.Class]]`). The code is the same
+as without the option, plus these comment lines (and blank lines after
+the blocks that stand alone, and the casts at the ends of lines); the line
+map (`-X`, the rewriting of errors) counts them, so it stays exact. It
+cannot be used with `--correlate`. Use one source for a module in a
+tool's workspace: its stub (the compiled Lua of a library is not a root
+of the tool), or its annotated compiled Lua.
+
+From Go: `moonscript.EmmyLuaStub(src, module)` (or `emmylua.Stub` with
+`emmylua.Options`) returns a stub, `moonscript.Options{EmmyLuaAnnotate:
+true}` annotates the code `ToLua` returns, and `parse.Parse(src,
+parse.Options{Comments: true})` returns the tree with the comments.
 
 ### moon
 
@@ -311,6 +439,8 @@ Known differences:
 - **`moon -c`** prints a coverage report; upstream 0.8.0 prints an empty
   one on Lua 5.1 (its line hook is a tail call). This is fixed on purpose.
 - **`moonc --watch` and `--transform`** are accepted but not supported.
+- **`moonc --emmylua-stubs` and `--emmylua-annotate`** are additions (and
+  in the usage text); without them the output is upstream's.
 
 gopher-lua is forked in [`lua/`](lua)
 and patched towards PUC Lua 5.1's behaviour: a fix for upvalues closed by
