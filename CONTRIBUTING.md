@@ -199,6 +199,10 @@ behaviour, which shouldn't happen: look at the diff before committing it.
   against the reference (Docker).
 - `go test ./moonscript/parse -fuzz FuzzDifferential`: the generated parser against
   the interpreter it replaced, no Docker needed.
+- `go test ./moonscript/parse -fuzz FuzzComments`: the comments that
+  `parse.Parse` keeps (`parse.Options.Comments`): the same tree, every
+  comment found, nothing else (blanking a comment out leaves the tree as
+  it is, blanking any other `--` changes it).
 - `internal/tools/corpus`: the real-world corpus check. `fetch.sh` clones
   the MoonScript repositories found on GitHub, `corpus collect` deduplicates
   them and derives error-case mutants, `corpus ref` runs the reference

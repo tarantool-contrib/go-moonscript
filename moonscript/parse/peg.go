@@ -32,6 +32,7 @@ package parse
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -124,6 +125,15 @@ type parser struct {
 	// keys); maintained only when pm is set
 	sids    [2][]int32
 	minScan int // lowest capture log index a back reference looked at
+
+	// keepSpans makes the materialization record the extents of the
+	// string literals and interpolations it builds (comments.go); spans
+	// is the current collection, cmtSpans the collections of the Cmt
+	// values (by values index), committed when their capture is
+	// evaluated
+	keepSpans bool
+	spans     []litSpan
+	cmtSpans  map[int32][]litSpan
 }
 
 // parserPool recycles parsers with their buffers: the capture log is large
@@ -136,6 +146,7 @@ func newParser(input string, aux []any) *parser {
 	if p == nil {
 		p = &parser{}
 	}
+	p.keepSpans = false
 	p.reset(input, aux, nil, false)
 	return p
 }
@@ -162,6 +173,9 @@ func (p *parser) reset(input string, aux []any, pm *packrat, tracing bool) {
 		pmBuf:    p.pmBuf,
 		minScan:  math.MaxInt,
 		tracing:  tracing,
+
+		keepSpans: p.keepSpans,
+		spans:     p.spans[:0],
 	}
 	if cap(p.caps) < logSize {
 		p.caps = make([]capEntry, 0, logSize)
@@ -368,7 +382,7 @@ func (p *parser) matchTrie(root *trieNode) bool {
 // materializes the inner captures, runs fn and replaces the captures by its
 // values.
 func (p *parser) cmt(s state, fn CmtCallback) bool {
-	base := len(p.stk)
+	base, spans := len(p.stk), len(p.spans)
 	p.evalRange(s.caps, len(p.caps))
 	p.caps = p.caps[:s.caps]
 	ok, newPos, vals := fn(p.input, p.pos+1, p.stk[base:])
@@ -383,9 +397,19 @@ func (p *parser) cmt(s state, fn CmtCallback) bool {
 		}
 	}
 	if !ok {
+		p.spans = p.spans[:spans]
 		p.recordFurthest()
 		p.restore(s)
 		return false
+	}
+	if p.keepSpans && len(p.spans) > spans {
+		// the literals belong to the values: they are on the parse
+		// only if a value's capture is
+		if p.cmtSpans == nil {
+			p.cmtSpans = map[int32][]litSpan{}
+		}
+		p.cmtSpans[int32(len(p.values))] = slices.Clone(p.spans[spans:])
+		p.spans = p.spans[:spans]
 	}
 	for _, v := range vals {
 		p.values = append(p.values, v)
@@ -629,6 +653,9 @@ func (p *parser) capEval(i int) int {
 		return i + 1
 	case capValue:
 		p.stk = append(p.stk, p.values[c.aux])
+		if p.keepSpans {
+			p.spans = append(p.spans, p.cmtSpans[c.aux]...)
+		}
 		return i + 1
 	case capGroupOpen:
 		return p.capEvalGroup(i)
@@ -643,6 +670,9 @@ func (p *parser) capEval(i int) int {
 		v := fn(p.stk[base:])
 		clear(p.stk[base+1:])
 		p.stk = append(p.stk[:base], v)
+		if p.keepSpans && c.aux == luaStringAux {
+			p.spans = append(p.spans, litSpan{c.start, p.caps[end].start, false})
+		}
 		return end + 1
 	case capPosOpen:
 		// posFn without boxing the position nor allocating its args
@@ -671,6 +701,9 @@ func (p *parser) capEval(i int) int {
 				continue
 			}
 			j = p.capEval(j)
+		}
+		if p.keepSpans {
+			p.recordLiteral(i, end)
 		}
 		tbl := p.newNode()
 		if n := len(p.stk) - base; n > 0 {
