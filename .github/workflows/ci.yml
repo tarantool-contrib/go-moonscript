@@ -460,6 +460,7 @@ jobs:
           - {pkg: ./lua/format, target: FuzzFormat}
           - {pkg: ./lua/format, target: FuzzPrint}
           - {pkg: ./lua/flow, target: FuzzAnalyze}
+          - {pkg: ./lua/doc, target: FuzzDoc}
           - {pkg: ./lua, target: FuzzCompileAST}
           - {pkg: ./luascope, target: FuzzParse}
           - {pkg: ./moonscript/parse, target: FuzzDifferential}
