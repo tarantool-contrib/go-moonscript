@@ -58,9 +58,9 @@ suites of the gopher-lua v1.1.2 module, which `go mod download` fetches
 into the module cache.
 
 The root config of golangci-lint lints the fork's own packages
-(`lua/scope`, `lua/format`, `lua/flow`, `lua/sandbox`) but not upstream's
-code (the package `lua`, `lua/ast`, `lua/parse`, `lua/pm`), kept close to
-upstream.
+(`lua/scope`, `lua/format`, `lua/flow`, `lua/sandbox`, `lua/doc`) but not
+upstream's code (the package `lua`, `lua/ast`, `lua/parse`, `lua/pm`), kept
+close to upstream.
 
 ### What CI runs for a change
 
@@ -128,7 +128,7 @@ generated reference output.
 | `moonscript/runtime/` | the Lua runtime modules on the fork; `moonscript/runtime/lua` is generated from `moonscript/runtime/moonsrc` |
 | `moonscript/testdata/` | MoonScript's reference outputs: specs, parse trees, lint reports, `moon` runs, the corpus manifest |
 | `cmd/moonc`, `cmd/moon` | the commands |
-| `lua/` | the gopher-lua fork: patched gopher-lua v1.1.2, see `CHANGES.md`, and its own packages (`scope`, `format`, `flow`, `sandbox`) |
+| `lua/` | the gopher-lua fork: patched gopher-lua v1.1.2, see `CHANGES.md`, and its own packages (`scope`, `format`, `flow`, `sandbox`, `doc`) |
 | `luascope/`, `luamerge/` | luascope and luamerge (see their CONTRIBUTING.md); luamerge's CLI is `luamerge/cmd/luamerge`, as it uses luamerge's internal packages |
 | `internal/luasuites/` | the official Lua 5.1 and LuaJIT test suites on the VM |
 | `internal/tools/` | generators, the fuzzer, the benchmark runner and the corpus checker |

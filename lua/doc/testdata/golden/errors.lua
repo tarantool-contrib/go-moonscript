@@ -1,0 +1,74 @@
+-- Errors and recovery: a tag with an error ends there, the rest of its
+-- line is skipped, the next tag is read as if nothing happened.
+
+---@param x numbr          the type is not checked: no error
+---@param y fun(a: integer: string
+---@param zz integer       the tag after an error
+local function f(x, y, zz) end
+
+---@param
+---@param 1 integer
+---@param x
+---@field
+---@field readonly x integer
+---@field [string integer
+---@class
+---@class (partial A
+---@alias A
+---@type
+---@type A |
+---@type A | | B
+---@type keyof
+---@type fun(a
+---@type fun(a,): string
+---@type fun(): (A, B
+---@type {a: integer
+---@type {a integer}
+---@type [string
+---@type table<string, integer
+---@type T extends U and
+---@type T extends U and A
+---@type T extends
+---@type ?string
+---@type )
+---@return
+---@return_cast
+---@return_cast x
+---@cast
+---@cast x
+---@overload string
+---@overload fun(
+---@generic
+---@generic const
+---@operator
+---@operator add(
+---@diagnostic
+---@diagnostic disable:
+---@diagnostic disable: a,
+---@version
+---@version >= 5.1
+---@version Lua
+---@module a.b
+---@see
+---@source
+---@[deprecated(x)]
+---@[deprecated
+---@type "\x4"
+---@type "\u{110000}"
+---@type "\u{41}" a valid escape
+---@type 'unclosed
+---@[a(0x)]
+---@ param x the "@" must touch the tag: nothing here
+local g = f
+
+-- Lines of the legacy annotation pack tarantool/tarantool-vscode
+-- (BSD-2-Clause, see ../tarantool/LICENSE): two of the 9 annotations of
+-- the Tarantool corpus emmylua refuses,
+
+---@overload fun(username: string, role_name: string, _1: nil, _2: nil, options?: { grantor?: string | number, if_not_exists?: boolean }})
+---@param box.tuple<T, U> | T tuple to be inserted
+-- and some it accepts that look wrong:
+---@field box.cfg.wal_mode? box.cfg.wal_mode (Default: 'write') Specify fiber-WAL-disk synchronization mode as
+---@param path ?string
+---@field encode_use_tostring ?boolean (false) A flag saying whether to use tostring() for unknown types
+local h = g

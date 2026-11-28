@@ -1,0 +1,21 @@
+== 5:1
+@meta
+== 7:1 attached LocalAssignStmt "local space_methods = {}"
+@class box.space<T, U>
+@field id integer -- "Ordinal space number. Spaces can be referenced by either name or number"
+@field name string -- "name of the space"
+@field enabled boolean -- "Whether or not this space is enabled. The value is false if the space has no index."
+@field engine string
+@field is_sync boolean
+@field is_local boolean
+@field temporary boolean
+@field field_count integer -- "(Default: 0) The required field count for all tuples in this space"
+@field index table<integer | string, box.index> -- "kv and list of indexes of space"
+== 19:1 attached AssignStmt "box.space = {}"
+description "# Builtin `box.space` submodule.\n\n**CRUD operations** in Tarantool are implemented by the `box.space` submodule.\n\nIt has the data-manipulation functions `select`, `insert`, `replace`, `update`, `upsert`, `delete`, ``get``, `put`. It also has members, such as id, and whether or not a space is enabled.\n"
+desc "# Builtin `box.space` submodule.\n\n**CRUD operations** in Tarantool are implemented by the `box.space` submodule.\n\nIt has the data-manipulation functions `select`, `insert`, `replace`, `update`, `upsert`, `delete`, ``get``, `put`. It also has members, such as id, and whether or not a space is enabled.\n"
+@class box.spaces
+@field [string] box.space<any, any>
+== 29:1
+@alias box.space._user_tuple [integer, integer, string, 'user' | 'role', ffi.cdata* | nil, ffi.cdata* | nil, integer | nil]
+@alias box.space._user_info {id: integer, creator: integer, name: string, type: 'user' | 'role', auth?: ffi.cdata*, auth_history?: ffi.cdata*, owner?: integer}

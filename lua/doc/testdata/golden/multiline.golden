@@ -1,0 +1,34 @@
+== 4:1 attached LocalAssignStmt "local multi = {}"
+@field bench fun(fun: function, ...: any): number
+@alias units {second?: integer, minute?: integer}
+@type json.encode_options & json.cfg_options
+@type A
+@type A | B
+@param x A
+desc "  after the name"
+== 23:1 attached FuncDefStmt "function multi.open(mode, flags) end"
+@param mode "r" | "w"
+@param flags integer
+@enum E |A "# a" |B
+@alias Reader (fun(): string) | {read: fun(): string} | "x" [{read: fun(): string}: "# an object"] ["x": "| \"y\""]
+== 37:1 attached FuncDefStmt "function multi.read(path) end"
+description "Reads a file.\n\nThe description goes on over several lines, with a list:\n  - one\n  - two\n\n| Lua value | MsgPack encoding |\n|-----------|------------------|\n| nil       | nil              |\n\n```lua\n--- not a tag\n- d094"
+desc "Reads a file.\n\nThe description goes on over several lines, with a list:\n  - one\n  - two\n\n| Lua value | MsgPack encoding |\n|-----------|------------------|\n| nil       | nil              |\n\n```lua\n--- not a tag\n- d094"
+@param path string
+desc "```\n"
+@param path string -- "the path,\n    continued on the next line."
+@return string? data
+desc "the data, which is not the @return's description: it starts on\n    the next line"
+@return string? err -- "the error"
+@nodiscard
+== 62:1 attached LocalAssignStmt "local old = multi.read"
+@deprecated
+desc " since 2.0"
+@see multi.read
+== 67:1 attached LocalAssignStmt "local long = {}"
+@class long.desc
+desc "A class with its description after the tag."
+== 71:1 attached LocalAssignStmt "local v = old"
+description "\n    A long comment is a description.\n"
+desc "\n    A long comment is a description.\n"
+@as string

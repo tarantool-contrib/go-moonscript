@@ -1,0 +1,72 @@
+== 3:1 attached LocalAssignStmt "local t"
+@type string
+@type box.space
+@type ffi.cdata*
+@type need-check-nil
+@type a.b-c*d
+@type "literal"
+@type 'single'
+@type 42
+@type -1
+@type true
+@type false
+@type `T`
+@type prefix.`T`
+@type string?
+@type string[]
+@type string[][]?
+@type T["key"]
+@type T[1]
+@type T[K]
+@type T[]["k"]
+@type table<string, integer>
+@type box.space<T, U>
+@type A | B
+@type (A | B) | nil
+@type A | ?
+@type (A | B)?
+@type (A | B)?
+@type (A & B) | (C & D)
+@type A | B[]
+@type (A | B)[]
+@type keyof T
+@type (keyof T) | U
+@type K in (keyof T)
+@type (A + B) - C
+@type T...
+@type ...T
+@type (A | B)...
+@type fun()
+@type fun(a: integer, b?: string, ...: any)
+@type fun(self, a): integer
+@type fun(): A, B
+@type fun(): (A, B)
+@type fun(): ok: boolean, err: string
+@type fun(): ...
+@type fun(): string, ...
+@type fun(cb: fun(x: integer): string, y: integer): boolean
+@type async fun(): integer
+@type sync fun()
+@type fun<T>(x: T): T
+@type fun<K, V: string>(t: table<K, V>): K
+@type {}
+@type {a: integer, b?: string}
+@type {[string]: integer}
+@type {[1]: string, ["k"]: integer}
+@type {a: {b: {c: integer}}}
+@type {a, b: integer}
+@type [string, integer]
+@type []
+@type [string, fun(): integer]
+@type T extends string and 1 or 2
+@type T extends (fun(...: infer P): any) and P or never
+@type T extends (new fun(): infer R) and R or nil
+@type {[K in keyof T]: T[K]}
+@type {readonly [K in keyof T]?: T[K]}
+@type (error)
+@type (error)
+@type string -- "description after the type"
+@type string -- "# description after a \"#\""
+@type string -- "@ description after an \"@\""
+error syntax-error 67:28 expected TkRightBracket, but get TkDocTrivia
+error syntax-error 68:13 expected TkDocReadonly, but get TkName

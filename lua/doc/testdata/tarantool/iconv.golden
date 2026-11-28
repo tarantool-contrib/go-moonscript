@@ -1,0 +1,5 @@
+== 7:1
+@class iconv.converter : ffi.cdata*
+desc "An `iconv` converter object that converts a string from one encoding to\nanother. Call it as a function to convert a string.\n\nIf anything in `input_string` cannot be converted, there will be an error\nmessage and the result string will be unchanged.\n\n**Example:**\n\nThe Unicode code point U+0414 (CYRILLIC CAPITAL LETTER DE) is encoded in\nUTF-8 as the bytes D0 94. Tarantool uses UTF-8, so use\n`string.hex(string.char(208, 148))` to show the UTF-8 source bytes, then\nconvert the character to UTF-16BE and check the result. The result 0414\nshows that iconv conversion works. (Different iconv implementations might\nuse different names, for example UTF-16BE instead of UTF16BE.)\n\n```tarantoolsession\ntarantool> string.hex(string.char(208, 148))\n--\n- d094\n...\n\ntarantool> converter = require('iconv').new('UTF16BE', 'UTF8')\n--\n...\n\ntarantool> utf16_string = converter(string.char(208, 148))\n--\n...\n\ntarantool> string.hex(utf16_string)\n--\n- '0414'\n...\n```"
+@field __tostring fun(self: iconv.converter): string -- "Returns a string representation of the converter."
+@operator call(string): string

@@ -1,0 +1,90 @@
+== 3:1 attached LocalAssignStmt "local tags = {}"
+@class Point
+@class (partial) string
+@class (exact,key) Map<K, V: string> : table<K, V>, Base -- "the map"
+@class (constructor) Obj : Base
+@interface Shape
+@enum Color
+@enum (key) Mode : string
+@enum Level |A "# first" |"b" |3
+@alias Name string
+@alias (file) Pair<T> [T, T] -- "a pair"
+@alias Dir "up" | "down" | "left" | "right" ["up": "# going up"] ["down": "# going down"]
+== 23:1 attached FuncDefStmt "function tags.f() end"
+@field x integer -- "the x"
+@field y? number
+@field private z string
+@field protected [string] boolean
+@field public ["key"] integer
+@field package [1] string
+@field (partial) w integer
+@field box.cfg.log_level? integer -- "dotted names are names"
+@field on_push fun(self: Point, x: integer): boolean
+== 34:1 attached FuncDefStmt "function tags.g(a, b, ...) end"
+@type string
+@type string, integer -- "the description"
+@param a integer -- "first"
+@param b? string -- "second"
+@param ... any -- "the rest"
+@param c? string -- "LuaLS's optional marker after the space"
+@return integer
+@return string name, boolean ok
+@return string The -- "formatted key name."
+@return_overload true, integer
+@return_overload false, string
+@return_cast x string
+@return_cast self +string else -nil
+@generic <T>
+@generic <K, V: table, const C: string = "x", R...>
+@overload fun(a: string): string
+@overload async fun()
+== 53:1 attached LocalAssignStmt "local x = tags"
+@cast x string
+@cast x +string, -nil
+@cast self.a.b +?
+@cast x -?
+@as string
+@see tags.f
+@see https://example.com/a#b more
+@source "path/to/file.lua"
+@source path/to/file.lua:12
+@schema schema.json
+@diagnostic disable
+@diagnostic disable-next-line: undefined-global, need-check-nil
+@diagnostic disable-line: unused
+@diagnostic enable: unused
+@version 5.1
+@version > 5.1, JIT
+@version < Lua 5.4, Lua JIT
+@operator add(Point): Point
+@operator unm: Point
+@operator call(integer, string): boolean
+@operator len
+@meta
+@meta box
+@module "a.b.c"
+@mapping newName
+@namespace A.B
+@using A.B
+@language sql
+@deprecated -- "use tags.f"
+@nodiscard -- "the result is needed"
+@async
+@readonly
+@private
+@protected
+@public
+@package
+@internal
+@[deprecated]
+@[lsp_optimization("skip_table_fields_check"), index_alias]
+@[constructor("new", "Base", true, 1, 0x10, 1.5e3, nil, ...)]
+== 97:1 attached LocalAssignStmt "local y = f--[[@<integer, string>]](x)"
+@vararg (unknown) -- "string"
+@since (unknown) -- "1.10"
+@tparam (unknown) -- "string name"
+@function (unknown) -- "box.cfg"
+@param spaced integer -- "a space between \"---\" and \"@\""
+@return integer two -- "spaces"
+== 103:12 inline IdentExpr "f"
+@<integer, string>

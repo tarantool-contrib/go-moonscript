@@ -1,0 +1,74 @@
+== 4:1 attached LocalAssignStmt "local M = {}"
+@class M
+== 7:1
+@type integer
+== 9:19 inline AssignStmt "M.after_blank = 1"
+description "a blank line: no owner"
+desc "a blank line: no owner"
+== 11:1 attached AssignStmt "M.attached = \"s\""
+@type string
+== 13:14 inline AssignStmt "M.inline = 1"
+@type integer
+== 14:16 inline AssignStmt "M.inline2 = 1"
+@type integer -- "after \";\""
+== 16:1 attached AssignStmt "M.with_text = 1"
+@type integer
+desc "a text line goes with the block"
+== 22:1 attached AssignStmt "M.second = 1"
+@type integer
+== 25:13 inline TableExpr "{ ---@type T after \"{\" documents the tab..."
+@type T -- "after \"{\" documents the table"
+== 26:12 inline Field "a = 1"
+@type A1 -- "after \",\" documents a = 1"
+== 27:5 attached Field "b = 2"
+@type B1
+== 29:11 inline Field "c = 3"
+@type C1
+== 31:9 inline Field "d = --[[@type D1]] 4"
+@type D1
+== 32:20 inline Field "e = { f = 1 }"
+@type E1
+== 35:6 inline IdentExpr "a"
+@type X1
+== 38:1 attached LocalAssignStmt "local function g(x)..."
+@param x integer
+== 40:5 attached LocalAssignStmt "local y = x"
+@type integer
+== 42:15 attached AssignStmt "y = 2"
+@type boolean -- "after \"then\": the next statement"
+== 44:9
+@type integer -- "before \"end\": nothing"
+== 46:9 attached AssignStmt "y = 3"
+@cast y integer
+== 47:15 inline AssignStmt "y = 3"
+@type integer
+== 51:8 attached ReturnStmt "return y"
+@cast y string
+== 56:1 attached FuncDefStmt "function M.m() return 1 end"
+@return integer
+== 59:1 attached AssignStmt "M.n = function() return 1 end"
+@return integer
+== 62:1 attached LocalAssignStmt "local h = function(a) return a end"
+@param a integer
+== 65:16 inline LocalAssignStmt "local x = g(1)" as FuncCallExpr "g(1)"
+@as integer
+== 66:23 inline LocalAssignStmt "local x2 = M.attached" as AttrGetExpr "M.attached"
+@as string
+== 67:19 inline LocalAssignStmt "local x3 = (g(1))" as FuncCallExpr "g(1)"
+@as integer
+== 68:16 inline AttrGetExpr "t.a" as AttrGetExpr "t.a"
+@as integer
+== 69:18 inline LocalAssignStmt "local x5 = { 1 }" as TableExpr "{ 1 }"
+@as integer[]
+== 70:18 inline LocalAssignStmt "local x6 = M:m()" as FuncCallExpr "M:m()"
+@as integer
+== 71:16 inline IdentExpr "x" as IdentExpr "x"
+@as string
+== 73:1 attached LocalAssignStmt "local x8 = x"
+@type integer
+@as string
+== 77:10 inline ReturnStmt "return M"
+description "the end"
+desc "the end"
+== 78:1
+@type integer

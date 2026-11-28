@@ -1,0 +1,17 @@
+== 5:1 attached LocalAssignStmt "local msgpack = {}"
+description "\n**Common types and MsgPack encodings**\n\n| Lua value | MsgPack encoding |\n| --- | --- |\n| `{}` | 'fixmap' with `map` metatable = `80`, else 'fixarray' = `90` |\n| `'a'` | 'fixstr' = `a1 61` |\n| `false` | 'false' = `c2` |\n| `true` | 'true' = `c3` |\n| `127` | 'positive fixint' = `7f` |\n| `65535` | 'uint 16' = `cd ff ff` |\n| `4294967295` | 'uint 32' = `ce ff ff ff ff` |\n| `nil` | 'nil' = `c0` |\n| `msgpack.NULL` | same as `nil` |\n| `[0] = 5` | 'fixmap(1)', key and value 'positive fixint' = `81 00 05` |\n| `[0] = nil` | 'fixmap(0)' = `80` - missing map values are not stored |\n| `1.5` | 'float 64' = `cb 3f f8 00 00 00 00 00 00` |\n"
+desc "\n**Common types and MsgPack encodings**\n\n| Lua value | MsgPack encoding |\n| --- | --- |\n| `{}` | 'fixmap' with `map` metatable = `80`, else 'fixarray' = `90` |\n| `'a'` | 'fixstr' = `a1 61` |\n| `false` | 'false' = `c2` |\n| `true` | 'true' = `c3` |\n| `127` | 'positive fixint' = `7f` |\n| `65535` | 'uint 16' = `cd ff ff` |\n| `4294967295` | 'uint 32' = `ce ff ff ff ff` |\n| `nil` | 'nil' = `c0` |\n| `msgpack.NULL` | same as `nil` |\n| `[0] = 5` | 'fixmap(1)', key and value 'positive fixint' = `81 00 05` |\n| `[0] = nil` | 'fixmap(0)' = `80` - missing map values are not stored |\n| `1.5` | 'float 64' = `cb 3f f8 00 00 00 00 00 00` |\n"
+== 24:1
+@cast msgpack +msgpack
+== 26:1 attached LocalAssignStmt "local cfg = {}"
+description "MsgPack configuration settings.\n\nThe values are all either integers or boolean true/false.\n"
+desc "MsgPack configuration settings.\n\nThe values are all either integers or boolean true/false.\n"
+@class msgpack.cfg
+@field encode_max_depth integer -- "The maximum recursion depth for encoding."
+@field encode_deep_as_nil boolean -- "Whether to crop tables with nesting\n    level deeper than `encode_max_depth`. Not-encoded fields are replaced\n    with one null."
+@field encode_invalid_numbers boolean -- "Whether to enable encoding of NaN\n    and Inf numbers."
+@field encode_load_metatables boolean -- "Whether the serializer follows the\n    `__serialize` metatable field."
+@field encode_use_tostring boolean -- "Whether to use `tostring()` for\n    unknown types."
+@field encode_invalid_as_nil boolean -- "Whether to use null for\n    non-recognized types."
+@field encode_sparse_convert boolean -- "Whether to handle excessively sparse\n    arrays as maps."
+@field encode_sparse_ratio integer -- "The permissible percentage of missing\n    values in a sparse array is `1 / encode_sparse_ratio`."

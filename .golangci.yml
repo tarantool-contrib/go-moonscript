@@ -44,7 +44,7 @@ linters:
     paths:
       # The gopher-lua fork: the code of upstream's packages, kept close to
       # upstream, is not linted; the fork's own packages (lua/scope,
-      # lua/format, lua/flow, lua/sandbox) are.
+      # lua/format, lua/flow, lua/sandbox, lua/doc) are.
       - ^lua/[^/]+$
       - ^lua/(ast|parse|pm|_tools|testdata)/
       # linted with their own configs, as in their repositories

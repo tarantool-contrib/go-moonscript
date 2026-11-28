@@ -1,0 +1,47 @@
+-- Lines 119-160 of tarantool/tarantool#13767 src/lua/msgpack_stub.lua at pull request 13767, BSD-2-Clause (see LICENSE):
+-- a Markdown table of "---|" lines, @cast, field descriptions over
+-- several lines.
+
+---
+---**Common types and MsgPack encodings**
+---
+---| Lua value | MsgPack encoding |
+---| --- | --- |
+---| `{}` | 'fixmap' with `map` metatable = `80`, else 'fixarray' = `90` |
+---| `'a'` | 'fixstr' = `a1 61` |
+---| `false` | 'false' = `c2` |
+---| `true` | 'true' = `c3` |
+---| `127` | 'positive fixint' = `7f` |
+---| `65535` | 'uint 16' = `cd ff ff` |
+---| `4294967295` | 'uint 32' = `ce ff ff ff ff` |
+---| `nil` | 'nil' = `c0` |
+---| `msgpack.NULL` | same as `nil` |
+---| `[0] = 5` | 'fixmap(1)', key and value 'positive fixint' = `81 00 05` |
+---| `[0] = nil` | 'fixmap(0)' = `80` - missing map values are not stored |
+---| `1.5` | 'float 64' = `cb 3f f8 00 00 00 00 00 00` |
+---
+local msgpack = {}
+---@cast msgpack +msgpack
+
+---MsgPack configuration settings.
+---
+---The values are all either integers or boolean true/false.
+---
+---@class msgpack.cfg
+---@field encode_max_depth integer The maximum recursion depth for encoding.
+---@field encode_deep_as_nil boolean Whether to crop tables with nesting
+---    level deeper than `encode_max_depth`. Not-encoded fields are replaced
+---    with one null.
+---@field encode_invalid_numbers boolean Whether to enable encoding of NaN
+---    and Inf numbers.
+---@field encode_load_metatables boolean Whether the serializer follows the
+---    `__serialize` metatable field.
+---@field encode_use_tostring boolean Whether to use `tostring()` for
+---    unknown types.
+---@field encode_invalid_as_nil boolean Whether to use null for
+---    non-recognized types.
+---@field encode_sparse_convert boolean Whether to handle excessively sparse
+---    arrays as maps.
+---@field encode_sparse_ratio integer The permissible percentage of missing
+---    values in a sparse array is `1 / encode_sparse_ratio`.
+local cfg = {}

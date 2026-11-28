@@ -1,0 +1,121 @@
+== 4:1 attached LocalAssignStmt "local function f(x, y, zz) end"
+@param x numbr -- "the type is not checked: no error"
+@param (error) y
+@param zz integer -- "the tag after an error"
+error syntax-error 5:27 expected TkRightParen, but get TkColon
+== 9:1 attached LocalAssignStmt "local g = f"
+@param (error) <nil>
+@param (error) <nil>
+@param (error) x
+@field (error)
+@field (error)
+@field (error) [string]
+@class (error) <nil>
+@class (error) (partial) <nil>
+@alias (error) A
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@type (error)
+@return (error)
+@return_cast (error) <nil>
+@return_cast (error) x
+@cast (error)
+@cast (error) x
+@overload (error)
+@overload (error)
+@generic (error) 
+@generic (error) 
+@operator (error) <nil>
+@operator (error) add
+@diagnostic (error) <nil>
+@diagnostic (error) disable
+@diagnostic (error) disable: a
+@version (error)
+@version (error)
+@version (error) Lua
+@module (error)
+@see (error) <nil>
+@source (error) <nil>
+@[ (error)deprecated]
+@[ (error)deprecated]
+@type "\x4"
+@type "\u{110000}"
+@type "\u{41}" -- "a valid escape"
+@type 'unclosed
+@[a(0x)]
+error doc-syntax-error 10:1 expect param name or '...', but get TkDocStart
+error doc-syntax-error 10:11 expect param name or '...', but get TkInt
+error doc-syntax-error 12:1 expect type
+error doc-syntax-error 12:10 expect field name or '[', but get TkEndOfLine
+error doc-syntax-error 13:11 expect field name or '[', but get TkDocReadonly
+error syntax-error 14:19 expected TkRightBracket, but get TkName
+error syntax-error 16:1 expected TkName, but get TkDocStart
+error syntax-error 16:20 expected TkRightParen, but get TkName
+error doc-syntax-error 18:1 expect type
+error doc-syntax-error 19:1 expect type
+error doc-syntax-error 19:12 binary operator not followed by type
+error doc-syntax-error 20:1 expect type
+error doc-syntax-error 20:12 binary operator not followed by type
+error doc-syntax-error 20:14 expect type
+error doc-syntax-error 21:10 unary operator not followed by type
+error doc-syntax-error 22:1 expect type
+error syntax-error 23:1 expected TkRightParen, but get TkDocStart
+error doc-syntax-error 23:16 expect name or ...
+error syntax-error 25:1 expected TkRightParen, but get TkDocStart
+error syntax-error 26:1 expected TkRightBrace, but get TkDocStart
+error syntax-error 26:13 expected TkRightBrace, but get TkName
+error syntax-error 28:1 expected TkRightBracket, but get TkDocStart
+error syntax-error 29:1 expected TkGt, but get TkDocStart
+error doc-syntax-error 30:1 expect type
+error doc-syntax-error 31:1 expected "or"
+error doc-syntax-error 31:12 binary operator not followed by type
+error doc-syntax-error 32:1 expect type
+error doc-syntax-error 32:10 expect type
+error doc-syntax-error 33:10 expect type
+error doc-syntax-error 35:1 expect type
+error syntax-error 36:1 expected TkName, but get TkDocStart
+error doc-syntax-error 37:1 expect type
+error doc-syntax-error 37:9 expect type
+error doc-syntax-error 38:11 expect type
+error doc-syntax-error 39:14 expect fun
+error doc-syntax-error 41:1 expect name or ...
+error syntax-error 42:1 expected TkName, but get TkDocStart
+error doc-syntax-error 42:13 Identifier expected. 'const' is a reserved word that cannot be used here.
+error syntax-error 44:1 expected TkName, but get TkDocStart
+error doc-syntax-error 45:1 expect type
+error syntax-error 46:1 expected TkName, but get TkDocStart
+error syntax-error 47:1 expected TkName, but get TkDocStart
+error syntax-error 48:1 expected TkName, but get TkDocStart
+error syntax-error 49:1 expected TkDocVersionNumber, but get TkDocStart
+error syntax-error 49:13 expected TkDocVersionNumber, but get TkGe
+error syntax-error 51:1 expected TkDocVersionNumber, but get TkDocStart
+error syntax-error 51:12 expected TkString, but get TkName
+error syntax-error 52:8 expected TkDocSeeContent, but get TkEndOfLine
+error syntax-error 53:11 expected TKDocPath, but get TkEndOfLine
+error doc-syntax-error 54:17 Expected attribute argument value
+error syntax-error 55:16 expected TkRightBracket, but get TkEndOfLine
+error syntax-error 56:10 Invalid hex escape sequence '\x4"'
+error syntax-error 57:10 Invalid unicode escape sequence '\u{{110000}}'
+error syntax-error 60:8 Failed to parse integer literal 0x: cannot parse integer from empty string
+== 68:1 attached LocalAssignStmt "local h = g"
+@overload (error)
+@param (error) box.tuple
+desc "and some it accepts that look wrong:"
+@field box.cfg.wal_mode? box.cfg.wal_mode -- "(Default: 'write') Specify fiber-WAL-disk synchronization mode as"
+@param path? string
+@field encode_use_tostring? boolean -- "(false) A flag saying whether to use tostring() for unknown types"
+error syntax-error 68:137 expected TkRightParen, but get TkRightBrace
+error doc-syntax-error 69:20 expect type

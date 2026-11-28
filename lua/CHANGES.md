@@ -798,6 +798,36 @@ diff does not show that change). Until 2026-11-28 it was kept as
       LuaJIT). For luamerge, which reads files written for later Lua
       versions too. Tests: parse/lua52compat_test.go: go-moonscript
 
+  - EmmyLua doc comments (go-moonscript):
+    - doc/doc.go, doc/lexer.go, doc/parser.go, doc/parsetype.go,
+      doc/strcheck.go, doc/tags.go, doc/types.go, doc/info.go,
+      doc/bind.go, doc/format.go: package doc reads the EmmyLua
+      annotations of a chunk (from its tokens) as emmylua-analyzer-rust
+      0.25.1 does, the version Tarantool's CI pins: a port of its doc
+      lexer and doc grammar (MIT, CppCXY) into a typed tree. doc.Parse
+      groups the comments into blocks, parses every tag of 0.25.1 (unknown
+      ones kept, no error) and the whole type grammar with spans, binds
+      each block to the node it documents (inline, then attached, as
+      emmylua's get_owner) and the @as casts to their expressions, and
+      reports the errors as emmylua does, syntax-error and
+      doc-syntax-error, with its messages and spans; doc.ParseTokens reads
+      a source the parser refuses, doc.ParseBlock one block from the spans
+      of its comments (for MoonScript), doc.ParseType a type. Syntax only.
+      Nothing else imports it. Deviations from emmylua are in doc/doc.go.
+    - Tests: doc/doc_test.go, doc/cont_test.go, doc/golden_test.go
+      (testdata/golden: every tag, the type grammar, multi-line types,
+      owners, errors; testdata/tarantool: excerpts of Tarantool's
+      annotations, BSD-2-Clause), doc/corpus_test.go (the 379 files of the
+      Tarantool annotation corpus, LUADOC_CORPUS: their only errors are the
+      malformed annotations of testdata/corpus-errors.txt),
+      doc/fuzz_test.go (FuzzDoc), doc/bench_test.go; against emmylua_check
+      and emmylua_doc_cli 0.25.1 in docker (LUADOC_ORACLE): the errors of
+      the corpus, of mutations of it and of generated annotations
+      (oracle_test.go, mutate_test.go, gen_test.go, snippets_test.go:
+      code, position and message, all equal), the declarations
+      (decls_test.go: types, bases, fields, parameter descriptions, return
+      names, all equal), the owners (binding_test.go): go-moonscript
+
   Performance, numbers (go-moonscript):
     - LNumber2I builds the interface value in a local, without a scratch
       LValue (a write barrier per boxed number) or reflect.SliceHeader;
