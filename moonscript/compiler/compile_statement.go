@@ -76,6 +76,7 @@ func init() {
 				l.Append(declare)
 			} else {
 				if len(undeclared) > 0 {
+					b.declarationDocs(undeclared, names, values)
 					b.Add(declare, n.Pos)
 				}
 				l.AppendList(b.valueList(names.Items), ", ")

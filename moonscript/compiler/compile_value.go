@@ -88,6 +88,8 @@ func luaToString(v any) string {
 
 func init() {
 	valueCompilers = map[string]ValueCompiler{
+		"annotated": compileAnnotated,
+
 		"scoped": func(b *Block, v any, _ ...any) any {
 			n := v.(*ast.Node)
 			before, value, after := n.At(2), n.At(3), n.At(4)
@@ -304,6 +306,7 @@ func init() {
 			}
 
 			fnBlock.Header = "function(" + strings.Join(argNames, ", ") + ")"
+			fnBlock.docs = b.functionDocs(n)
 
 			if whitelist.Len() > 0 {
 				fnBlock.WhitelistNames(whitelist)

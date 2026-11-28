@@ -114,6 +114,11 @@ func clsTransform(scope *Block, n *ast.Node, extra ...any) any {
 		parentVal = nil
 	}
 
+	var docs ClassAnnotations
+	if a := scope.annotator(); a != nil {
+		docs = a.Class(n)
+	}
+
 	parentClsName := NewNameProxy("parent")
 	baseName := NewNameProxy("base")
 	selfName := NewNameProxy("self")
@@ -334,6 +339,7 @@ func clsTransform(scope *Block, n *ast.Node, extra ...any) any {
 			}
 		}),
 
+		docLines(typeDoc(docs.Object)),
 		node("declare", node(clsName)),
 
 		// the parent expression is evaluated before the local shadows are
@@ -344,12 +350,13 @@ func clsTransform(scope *Block, n *ast.Node, extra ...any) any {
 
 		node("declare_glob", "*"),
 
+		docLines(docs.Base),
 		buildAssignOne(baseName, node("table", properties)),
 		buildAssignOne(baseName.Chain("__index"), baseName),
 
 		parentMeta,
 
-		buildAssignOne(clsName, cls),
+		buildAssignOne(clsName, castTo(cls, docs.Object)),
 		buildAssignOne(baseName.Chain("__class"), clsName),
 
 		buildGroup(stmsGroup),
@@ -371,6 +378,7 @@ func clsTransform(scope *Block, n *ast.Node, extra ...any) any {
 	}
 
 	return buildGroup(node(
+		headDocLines(docs.Head, name),
 		buildGroup(declareGroup),
 		buildDo(outBody),
 	))

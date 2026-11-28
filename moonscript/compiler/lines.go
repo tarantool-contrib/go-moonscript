@@ -85,9 +85,18 @@ func (l *Lines) Flatten(indent *string, buffer []string) []string {
 			}
 			buffer = append(buffer, t)
 
-			// insert breaks between ambiguous statements
-			if i+1 < len(l.Items) {
-				if next, ok := l.Items[i+1].(string); ok {
+			// insert breaks between ambiguous statements (over the
+			// annotation lines between them)
+			j := i + 1
+			for j < len(l.Items) && !isAnnotation(t) {
+				if next, ok := l.Items[j].(string); ok && isAnnotation(next) {
+					j++
+					continue
+				}
+				break
+			}
+			if j < len(l.Items) && !isAnnotation(t) {
+				if next, ok := l.Items[j].(string); ok {
 					if !strings.HasSuffix(t, ",") && !strings.HasSuffix(t, "end") && strings.HasPrefix(next, "(") {
 						buffer = append(buffer, ";")
 					}
@@ -218,13 +227,21 @@ func (l *Line) AppendList(items []any, delim string) {
 // Render writes the line into buffer.
 func (l *Line) Render(buffer *Lines) *Lines {
 	var current []string
+	var docs []string // annotation lines before the current line
 	addCurrent := func() {
+		for _, d := range docs {
+			buffer.Add(d)
+		}
+		docs = nil
 		buffer.Add(strings.Join(current, ""))
 		buffer.MarkPos(l.Pos)
 	}
 	for _, chunk := range l.Chunks {
 		switch t := chunk.(type) {
 		case *Block:
+			if len(t.docs) > 0 && docs == nil && annotatable(strings.Join(current, "")) {
+				docs = t.docs
+			}
 			for _, bc := range t.Render(NewLines()).Items {
 				if s, ok := bc.(string); ok {
 					current = append(current, s)

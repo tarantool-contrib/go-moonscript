@@ -26,6 +26,13 @@ type Options struct {
 	Correlate bool
 	// Source is the original code, required by Correlate.
 	Source string
+	// Annotate, when set, gives the EmmyLua annotations the output carries
+	// (annotate.go). Correlate ignores it.
+	Annotate Annotator
+	// EmmyLuaAnnotate makes moonscript.ToLua set Annotate from the
+	// annotations in the source's comments and the structure of the code
+	// (moonc --emmylua-annotate). The compiler does not read it.
+	EmmyLuaAnnotate bool
 }
 
 // Block is a compile scope producing a block of Lua code.
@@ -48,6 +55,13 @@ type Block struct {
 
 	CurrentStms *ast.Node
 	CurrentStmI int
+
+	// docs are the annotation lines of the function this block is the
+	// body of (Options.Annotate)
+	docs []string
+	// root only: the functions whose declaration annotations went before
+	// their local's declaration
+	declDocs map[*ast.Node]bool
 
 	// Per-block overrides, the fields moonscript/cmd/lint.moon's LinterBlock
 	// replaces on Block instances (nil: default behavior):
@@ -585,6 +599,7 @@ func Tree(tree *ast.Node, opts Options) (code string, posmap map[int]int, err *C
 				err.Pos = scope.lastPos
 			}
 		}()
+		scope.annotateHeader()
 		scope.rootStms(tree)
 	}()
 	if err != nil {
