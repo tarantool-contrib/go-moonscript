@@ -32,6 +32,7 @@
 //	$C ref -lint         # reference moonc -l results (ref-lint/, Docker)
 //	$C -lint             # compare the Go linter (see lint.go)
 //	$C -emmylua          # check the EmmyLua stubs and annotations (emmylua.go)
+//	$C -emmylua-runtime DIR  # the generated stubs against the code on LuaJIT (emmyruntime.go)
 //
 // Without the corpus sources (CI; see pinned.go and testdata/corpus/):
 //
@@ -116,6 +117,8 @@ func main() {
 
 	var err error
 	switch {
+	case *flagEmmyRuntime != "":
+		err = runEmmyRuntime(*flagEmmyRuntime)
 	case *flagWorker:
 		err = workerMain(*flagCorpus, *flagParseOnly)
 	case mode == "export":

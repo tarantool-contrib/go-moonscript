@@ -15,8 +15,10 @@ package main
 // With -emmylua-out the stubs go to DIR/stubs/OWNER__NAME/<path>.lua, the
 // stubs made without the written annotations to DIR/generated/..., the
 // annotated code to DIR/annotated/... (without the written annotations to
-// DIR/annotated-generated/...), one tree per repository, for
-// scripts/check-emmylua-corpus.sh, which checks them with emmylua_check.
+// DIR/annotated-generated/...), the plain compiled code to DIR/code/...,
+// one tree per repository, for -emmylua-oracle (emmyoracle.go), which
+// checks them with emmylua_check, and -emmylua-runtime (emmyruntime.go),
+// which checks the generated stubs against the code running.
 // The report is reports/emmylua-report.txt.
 
 import (
@@ -106,6 +108,8 @@ func checkEmmyLua(f *Occurrence, src, out string) (r emmyResult) {
 		return r
 	}
 	write("annotated", code+"\n")
+	// the plain compiled code, for -emmylua-runtime
+	write("code", plain+"\n")
 	if out != "" {
 		// the annotations without the written ones
 		tree, err := parse.String(src)

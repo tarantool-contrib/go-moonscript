@@ -197,9 +197,17 @@ oracle itself on stubs broken by hand. `TestOracleGenerated` checks the
 stubs of generated modules (`ORACLE_SEEDS`, 200 by default, from
 `ORACLE_SEED`; it logs the claims checked by kind), and `FuzzOracle`, in
 the nightly fuzz job, those of modules generated from the fuzzer's bytes;
-a failure prints the module minimized, to turn into a regression test. `corpus -emmylua -emmylua-out DIR -emmylua-oracle
-emmylua-oracle:0.25.1` does it over the corpus (see
-[`internal/tools/corpus/emmylua.go`](internal/tools/corpus/emmylua.go)).
+a failure prints the module minimized, to turn into a regression test.
+Over the corpus, `corpus -emmylua -emmylua-out DIR -emmylua-oracle
+emmylua-oracle:0.25.1` checks the generated stubs with emmylua_check (see
+[`internal/tools/corpus/emmylua.go`](internal/tools/corpus/emmylua.go)),
+and then `scripts/check-emmylua-runtime.sh DIR` checks the stubs of the
+corpus's self-contained modules (each require resolves in its repository)
+against their code running on LuaJIT, in a container without network,
+with a read-only file system and limits (the corpus's code is not ours);
+its report, `DIR/runtime-report.txt`, counts the modules checked and why
+the others are not, the claims by kind and outcome, and lists the
+failures, the candidates for a regression test.
 
 A regenerated reference output that changes is a change of upstream
 behaviour, which shouldn't happen: look at the diff before committing it.

@@ -76,7 +76,8 @@ of the Go Lua tooling of tarantool-contrib.
   comments of the source (the tree is the same). Checked with
   emmylua_check 0.25.1 (`scripts/check-emmylua.sh`), against the compiled
   Lua running on Lua 5.1, LuaJIT and the VM, and over the corpus
-  (`corpus -emmylua`). `moonc` fails before writing anything when a stub
+  (`corpus -emmylua`, and `scripts/check-emmylua-runtime.sh` against its
+  code running on LuaJIT). `moonc` fails before writing anything when a stub
   would go where compiled code goes (`--emmylua-stubs` the directory of
   `-t`, by any name, or `-o` a stub).
 - `moon` and the `runtime` package: MoonScript on gopher-lua, with the
