@@ -358,7 +358,7 @@ function Cool_:dang() end
 Cool = {}
 
 ---@class Whack: Thing
----@field dang any
+---@field dang? any
 ---@field __class Whack.Class
 local Whack_ = {}
 
@@ -411,7 +411,7 @@ local Wowha_ = {}
 
 ---@class Wowha.Class: Thing.Class
 ---@overload fun(...: any): Wowha
----@field zone any
+---@field zone? any
 ---@field __name string
 ---@field __base Wowha
 ---@field __parent Thing.Class

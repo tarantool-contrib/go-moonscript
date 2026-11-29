@@ -193,7 +193,11 @@ the tables, aliases and class machinery, the required fields of
 instances made by `moonscript/testdata/emmylua/oracle/factories.lua`;
 `oracle/claims.txt` lists the claims checked (`-update` rewrites it), so
 that a stub claiming less differs too, and `TestOracleCatches` checks the
-oracle itself on stubs broken by hand. `corpus -emmylua -emmylua-out DIR -emmylua-oracle
+oracle itself on stubs broken by hand. `TestOracleGenerated` checks the
+stubs of generated modules (`ORACLE_SEEDS`, 200 by default, from
+`ORACLE_SEED`; it logs the claims checked by kind), and `FuzzOracle`, in
+the nightly fuzz job, those of modules generated from the fuzzer's bytes;
+a failure prints the module minimized, to turn into a regression test. `corpus -emmylua -emmylua-out DIR -emmylua-oracle
 emmylua-oracle:0.25.1` does it over the corpus (see
 [`internal/tools/corpus/emmylua.go`](internal/tools/corpus/emmylua.go)).
 

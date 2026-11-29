@@ -465,6 +465,8 @@ jobs:
           - {pkg: ./luascope, target: FuzzParse}
           - {pkg: ./moonscript/parse, target: FuzzDifferential}
           - {pkg: ./moonscript/parse, target: FuzzComments}
+          # the stubs of generated modules against LuaJIT
+          - {pkg: ./moonscript/emmylua, target: FuzzOracle, lua: true}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -472,6 +474,11 @@ jobs:
         with:
           go-version: '1.27.x'
           cache-key: fuzz
+
+      - uses: ./.github/actions/lua
+        if: matrix.lua
+        with:
+          interpreters: luajit
 
       - name: go test -fuzz
         env:

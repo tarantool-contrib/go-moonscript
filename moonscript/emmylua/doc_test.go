@@ -358,6 +358,15 @@ class C
     @keep = -> @y = 2
     @y = 1
 C`, []string{"---@field clear any\n---@field x? any\n---@field keep any\n---@field y any"}, nil},
+		{"a class value that may be nil is optional", `
+class C
+  @count: nil
+  @n: 0
+  @v: f!
+  @w = nil
+  key: nil
+  val: 1
+C`, []string{"---@class C\n---@field key? any\n---@field val any", "---@field count? any\n---@field n any\n---@field v? any\n---@field w? any"}, nil},
 		{"a file ending in an if returns any", `
 if true
   {f: (x) -> x}

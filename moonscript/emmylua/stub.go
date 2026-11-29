@@ -530,7 +530,7 @@ func (w *writer) classDocs(c *class, annotate bool) (instance, object []string) 
 				// a field of the instances may hide the method
 				w.line("---@field " + fieldName(f.key) + " any")
 			case f.fn == nil && !annotate:
-				fieldLine(f, "")
+				fieldLine(f, optMark(f))
 			}
 		}
 		if !written("__class") {
@@ -559,7 +559,7 @@ func (w *writer) classDocs(c *class, annotate bool) (instance, object []string) 
 			switch {
 			case written(s.key):
 			case s.fn == nil:
-				fieldLine(s, "")
+				fieldLine(s, optMark(s))
 			case annotate:
 				// the compiled Lua assigns the function to the class
 				// object, which does not declare a member
@@ -592,6 +592,14 @@ func (w *writer) classDocs(c *class, annotate bool) (instance, object []string) 
 		}
 	})
 	return instance, object
+}
+
+// optMark is "?" for an optional member.
+func optMark(m *member) string {
+	if m.optional {
+		return "?"
+	}
+	return ""
 }
 
 func (w *writer) class(c *class) {

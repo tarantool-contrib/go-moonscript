@@ -60,10 +60,12 @@ func (it *item) setField(key string, v *item, doc *block) {
 
 // member is a member of a class.
 type member struct {
-	key      string
-	fn       *ast.Node // fndef, nil for a value
-	doc      *block
-	optional bool // instance fields not assigned on every path of new
+	key string
+	fn  *ast.Node // fndef, nil for a value
+	doc *block
+	// instance fields not assigned on every path of new; values that may
+	// be nil
+	optional bool
 	// a method an instance field of the same name may hide: declared a
 	// field of any type
 	shadowed bool
@@ -1119,6 +1121,8 @@ func (m *module) classProp(c *class, t *ast.Node) {
 	if f := asNode(val); f != nil && f.Kind() == "fndef" {
 		mem.fn = f
 	}
+	// a value that may be nil: no such member
+	mem.optional = mem.fn == nil && !known(val, mem.doc)
 	switch {
 	case kn.Kind() == "self":
 		// @name: a class variable
@@ -1146,9 +1150,14 @@ func (m *module) classStatement(c *class, stm *ast.Node) {
 		}
 		name, _ := s.At(2).(string)
 		mem := &member{key: name, doc: m.doc(stm)}
-		if f := asNode(values.At(i + 1)); f != nil && f.Kind() == "fndef" && names.Len() == values.Len() {
+		var v any
+		if last := values.Len() - 1; i < last || i == last && (names.Len() == values.Len() || !multiValued(values.At(i+1))) {
+			v = values.At(i + 1)
+		}
+		if f := asNode(v); f != nil && f.Kind() == "fndef" && names.Len() == values.Len() {
 			mem.fn = f
 		}
+		mem.optional = mem.fn == nil && !known(v, mem.doc)
 		addMember(&c.statics, mem)
 	}
 }
@@ -1272,8 +1281,7 @@ func (m *module) selfAssigns(body *ast.Node, f func(name string, doc *block, alw
 					}
 					// @a, @a = x, y: which one stays is the VM's order; a
 					// written @type is the author's word for the value
-					known := v != nil && (notNil(v) || m.doc(n).has("type") && !isNilRef(v))
-					f(name, m.doc(n), always && count[name] == 1, count[name] == 1 && known)
+					f(name, m.doc(n), always && count[name] == 1, count[name] == 1 && known(v, m.doc(n)))
 				}
 			}
 			return
@@ -1303,6 +1311,12 @@ func (m *module) selfAssigns(body *ast.Node, f func(name string, doc *block, alw
 			}
 		}
 	}
+}
+
+// known reports whether a value assigned is never nil: notNil, or typed
+// by a written @type (the author's word) and not nil.
+func known(v any, doc *block) bool {
+	return v != nil && (notNil(v) || doc.has("type") && !isNilRef(v))
 }
 
 func isNilRef(v any) bool {
