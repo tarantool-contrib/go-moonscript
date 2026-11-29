@@ -93,16 +93,41 @@ for d in "$work/2" "$work/3" "$work/3b"; do
 	echo '{"runtime":{"version":"LuaJIT"},"workspace":{"library":["/work/defs/stubs"]}}' >"$d/.emmyrc.json"
 done
 
-docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work:/work" "$image" sh -c '
+# each workspace: emmylua_check exits 0 (no error) or 1 (errors) with its
+# JSON report written; anything else (a timeout, a crash, no report, a
+# workspace without Lua, where it reports nothing) fails the run
+if ! docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work:/work" "$image" sh -c '
+	set -eu
 	cd /work
+	: >diagnostics.tsv
 	for d in 1/* 2 3 3b 4/alone 4/consumers; do
 		out=$(echo "$d" | tr / _).json
-		timeout 300 emmylua_check -f json --output "/work/$out" "/work/$d" >/dev/null 2>"/work/$out.err" || true
+		if [ -z "$(find "/work/$d" -name "*.lua" | head -n 1)" ]; then
+			echo "$d: no Lua file" >&2
+			exit 1
+		fi
+		rc=0
+		timeout 300 emmylua_check -f json --output "/work/$out" "/work/$d" >/dev/null 2>"/work/$out.err" || rc=$?
+		case $rc in
+		0 | 1) ;;
+		*)
+			echo "$d: emmylua_check exited with $rc" >&2
+			tail -n 20 "/work/$out.err" >&2
+			exit 1
+			;;
+		esac
+		if ! jq -e "type == \"array\"" "/work/$out" >/dev/null; then
+			echo "$d: no JSON report" >&2
+			exit 1
+		fi
 		jq -r --arg d "$d" ".[] | .file as \$f | .diagnostics[] |
 			\"\(\$d)\t\(\$f | sub(\"^/work/\(\$d)/\"; \"\"))\t\(.range.start.line + 1)\t\(.code)\t\(.message)\"" \
 			"/work/$out" >>/work/diagnostics.tsv
 	done
-'
+'; then
+	echo "FAIL: emmylua_check did not check every workspace"
+	exit 1
+fi
 
 status=0
 fail() {
