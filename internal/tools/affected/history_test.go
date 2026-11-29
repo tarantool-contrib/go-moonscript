@@ -233,7 +233,7 @@ func TestFuzzMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	var matrix []string
-	for _, m := range regexp.MustCompile(`\{pkg: \S+, target: (\w+)\}`).FindAllSubmatch(ci, -1) {
+	for _, m := range regexp.MustCompile(`\{pkg: \S+, target: (\w+)[,}]`).FindAllSubmatch(ci, -1) {
 		matrix = append(matrix, string(m[1]))
 	}
 	slices.Sort(targets)
