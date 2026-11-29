@@ -367,6 +367,40 @@ class C
   key: nil
   val: 1
 C`, []string{"---@class C\n---@field key? any\n---@field val any", "---@field count? any\n---@field n any\n---@field v? any\n---@field w? any"}, nil},
+		{"an anonymous class has no __name", `
+X = class
+t = {a: class}
+class`, []string{"---@class X.Class\n---@overload fun(): X\n---@field __name string"}, []string{"---@class Class.Class\n---@overload fun(): Class\n---@field __name"}},
+		{"what follows a return in a branch may not run", `
+return unless CLIENT
+export class Panel
+export f = (x) -> x
+{}`, []string{"---@type any\nf = nil"}, []string{"function f("}},
+		{"module() makes the globals another table's", `
+module "moon", package.seeall
+export *
+p = (x) -> x
+class A
+{}`, []string{"---@type any\nlocal M"}, []string{"function p(", "\nA = {}"}},
+		{"@@name last is a value; a returned if returns its branches' values", `
+class C
+  get: => @@x
+f = (t) ->
+  return unless t
+    nil
+  else
+    1, t
+{:C, :f}`, []string{"---@return any\nfunction C:get() end", "---@param t any\n---@return any\n---@return any\nfunction M.f(t) end"}, nil},
+		{"a class's __index is its base", `
+class A
+  __index: (k) => 1
+  m: => 2
+A`, []string{"function A:m() end"}, []string{"__index"}},
+		{"a with ending in a return returns what it returns", `
+f = (a) ->
+  with math
+    return .floor a
+{:f}`, []string{"---@param a any\n---@return any ...\nfunction M.f(a) end"}, []string{"---@return any\n---@return any ..."}},
 		{"a file ending in an if returns any", `
 if true
   {f: (x) -> x}

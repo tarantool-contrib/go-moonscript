@@ -212,7 +212,21 @@ func returns(fn *ast.Node) (n int, more bool) {
 			return
 		case "return":
 			if e, ok := s.At(2).(*ast.Node); ok {
-				add(results(e))
+				one := e
+				if e.Kind() == "explist" && e.Len() == 2 {
+					if n := asNode(e.At(2)); n != nil {
+						one = n
+					}
+				}
+				switch one.Kind() {
+				case "if", "unless", "switch":
+					// return if ...: each branch returns its values
+					if k, m, ok := tail(one); ok {
+						add(k, m)
+					}
+				default:
+					add(results(e))
+				}
 			}
 			return
 		}
@@ -312,7 +326,15 @@ func tail(v any) (n int, more, ok bool) {
 	case "do":
 		branch(asNode(s.At(2)))
 		return n, more, ok
-	case "with", "class":
+	case "with":
+		// its subject, unless its block ends with a return
+		if body := asNode(s.At(3)); body != nil && body.Len() > 0 {
+			if last := asNode(body.Last()); last != nil && last.Kind() == "return" {
+				return 0, false, false
+			}
+		}
+		return 1, false, true
+	case "class":
 		return 1, false, true
 	case "decorated":
 		dec := asNode(s.At(3))
@@ -576,7 +598,9 @@ func (w *writer) classDocs(c *class, annotate bool) (instance, object []string) 
 				w.line("---@field " + name + " " + typ)
 			}
 		}
-		machinery("__name", "string")
+		if !c.unnamed {
+			machinery("__name", "string")
+		}
 		machinery("__base", c.typ)
 		switch {
 		case c.parent != nil:

@@ -224,8 +224,11 @@ a file that returns in a branch or a block or ends with one.
 The stub follows the statements of the module as they run when it loads.
 It does not see what code it calls does: a function that sets a field of
 a table passed to it, a function of the module run later that assigns a
-variable of the module, a metatable, `rawset` or `debug` change values
-without the stub knowing. The stub's `---@meta` names no module, the tool
+variable of the module, a parent class's `__inherited` that changes its
+children, a metatable, `rawset` or `debug` change values without the stub
+knowing. A file that calls `module` or `setfenv` assigns the globals of
+another table: the stub declares none, and its value is `any`. The
+stub's `---@meta` names no module, the tool
 names it after the stub's path: emmylua 0.25.1 resolves a `require` to the
 first file it registered for the module, and it registers a meta file that
 names its module after the module's other files, so the module's compiled

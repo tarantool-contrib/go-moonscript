@@ -86,6 +86,10 @@ type class struct {
 	// the class object: class variables and functions
 	statics []*member
 
+	// unnamed: an anonymous class not assigned to a name, whose __name
+	// is nil
+	unnamed bool
+
 	global bool
 	local  string // the stub local of the instance table
 	clocal string // the stub local (or global) of the class object
@@ -214,6 +218,13 @@ func (m *module) setGlobal(name string, v *item) {
 
 func (m *module) statements(tree *ast.Node) {
 	m.block(tree.Items, &exportMode{names: map[string]bool{}}, true)
+	// module(...) or setfenv: the globals the file assigns are another
+	// table's, which require may return
+	if m.lookup("module") == nil && callsGlobal(tree, "module") || m.lookup("setfenv") == nil && callsGlobal(tree, "setfenv") {
+		m.globals, m.gvals = nil, map[string]*binding{}
+		m.ret = &item{}
+		return
+	}
 	// a return in a branch or a loop: the file's value is any of them
 	for _, s := range tree.Items {
 		if n := asNode(s); n != nil && n.Kind() != "return" && hasReturn(n) {
@@ -221,6 +232,27 @@ func (m *module) statements(tree *ast.Node) {
 			break
 		}
 	}
+}
+
+// callsGlobal reports whether the file's code (not its functions')
+// calls name.
+func callsGlobal(n *ast.Node, name string) bool {
+	switch n.Kind() {
+	case "fndef", "class":
+		return false
+	case "chain":
+		if r, ok := refName(n.At(2)); ok && r == name {
+			if c := asNode(n.At(3)); c != nil && c.Kind() == "call" {
+				return true
+			}
+		}
+	}
+	for _, it := range n.Items {
+		if c := asNode(it); c != nil && callsGlobal(c, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasReturn reports whether a statement holds a return, outside the
@@ -252,11 +284,18 @@ func (m *module) inScope(stms []any, exp *exportMode) {
 // block reads the statements of the file (root) or of a block that runs
 // once, in order, in the scope read.
 func (m *module) block(stms []any, exp *exportMode, root bool) {
+	returned := false
 	for i, s := range stms {
 		stm, ok := s.(*ast.Node)
 		if !ok {
 			continue
 		}
+		if returned {
+			// after a statement that may return: these may run or not
+			m.maybe(stm, m.sc, exp)
+			continue
+		}
+		returned = root && stm.Kind() != "return" && hasReturn(stm)
 		last := root && i == len(stms)-1
 		doc := m.doc(stm)
 		m.exprBlocks(stm, exp)
@@ -720,7 +759,7 @@ func (m *module) returned(v any, doc *block) *item {
 // when it is the last one (the root's implicit return).
 func isExpression(stm *ast.Node) bool {
 	switch stm.Kind() {
-	case "ref", "chain", "table", "string", "number", "fndef", "exp", "parens", "self",
+	case "ref", "chain", "table", "string", "number", "fndef", "exp", "parens", "self", "self_class",
 		"comprehension", "tblcomprehension", "minus", "not", "length", "bitnot":
 		return true
 	}
@@ -1051,6 +1090,9 @@ func (m *module) addClass(n *ast.Node, doc *block, assigned string) *class {
 		}
 	}
 	c := &class{node: n, name: name, doc: doc}
+	// a class gets its name from its declaration or the name it is
+	// assigned to; the module's name and "Class" are the stub's
+	c.unnamed = n.At(2) == false && (assigned == "" || assigned == m.name)
 	if c.name == "" {
 		c.name = "Class"
 	}
@@ -1115,6 +1157,10 @@ func (m *module) classProp(c *class, t *ast.Node) {
 	kn := asNode(key)
 	name := keyName(key)
 	if name == "" {
+		return
+	}
+	if kn.Kind() == "key_literal" && name == "__index" {
+		// the compiled class sets its base's __index to the base
 		return
 	}
 	mem := &member{key: name, doc: m.doc(t)}
