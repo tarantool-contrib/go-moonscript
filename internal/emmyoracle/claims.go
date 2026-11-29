@@ -13,11 +13,14 @@
 //
 //   - func: the value is a Lua function with the stub's fixed parameters
 //     (a method's self counted) and vararg (debug.getinfo "u"), and, but
-//     for __init, the stub's results: as many "---@return any" lines as the
-//     most fixed values of its return instructions, a "---@return any ..."
-//     line when one of them gives all the values of a call or of ...
-//     (RETM, CALLT, CALLMT; the summary of its bytecode, jit.util.funcbc,
-//     which covers every path but says nothing of which are reachable);
+//     for __init, the stub's results against the summary of its return
+//     instructions (jit.util.funcbc: the most fixed values of RET0, RET1,
+//     RET, RETM, whether one of them, or a tail call, CALLT, CALLMT, gives
+//     all the values of a call or of ...; a tail call of a closure made
+//     right there counts as the closure's summary, of the global tostring
+//     as one value), which covers every path but says nothing of which are
+//     reachable: N "---@return any" lines are N values, the most of the
+//     returns', with "---@return any ..." at least N;
 //   - table: the value is a table; same: two paths are one value (M.C =
 //     CClass); string: the value is a string (__name);
 //   - present: a class variable is stored in the class object (rawget);

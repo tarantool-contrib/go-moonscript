@@ -58,6 +58,14 @@ type Options struct {
 	Timeout time.Duration
 	// Work is a directory for the job files (default os.TempDir()).
 	Work string
+	// File is the module's file, loaded as require's loader would load
+	// it ("": require's loader finds it on package.path by its name).
+	File string
+	// Paths are the roots of package.path (default dir).
+	Paths []string
+	// Instructions bounds the instructions of the module's loading (default
+	// 10 million).
+	Instructions int
 }
 
 // Run loads the module (its compiled Lua under dir, as require finds it
@@ -90,7 +98,25 @@ func Run(dir, module string, claims []Claim, opts Options) (*Report, error) {
 		}
 	}
 	job := filepath.Join(work, "job.lua")
-	if err := os.WriteFile(job, []byte(jobLua(abs, module, claims, factories)), 0o644); err != nil {
+	text := jobLua(abs, module, claims, factories)
+	if opts.File != "" || opts.Paths != nil || opts.Instructions > 0 {
+		var extra strings.Builder
+		if opts.File != "" {
+			f, err := filepath.Abs(opts.File)
+			if err != nil {
+				return nil, err
+			}
+			fmt.Fprintf(&extra, "  file = %s,\n", luaString(f))
+		}
+		if opts.Paths != nil {
+			fmt.Fprintf(&extra, "  paths = %s,\n", luaList(opts.Paths))
+		}
+		if opts.Instructions > 0 {
+			fmt.Fprintf(&extra, "  instructions = %d,\n", opts.Instructions)
+		}
+		text = strings.Replace(text, "return {\n", "return {\n"+extra.String(), 1)
+	}
+	if err := os.WriteFile(job, []byte(text), 0o644); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), opts.Timeout)
