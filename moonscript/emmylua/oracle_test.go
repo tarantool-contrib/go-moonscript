@@ -28,13 +28,7 @@ type oracleModule struct {
 // (unless LUATEST_INTERPRETERS names it).
 func oracleSetup(t *testing.T) (luajit, dir string, mods []oracleModule) {
 	t.Helper()
-	luajit, err := exec.LookPath("luajit")
-	if err != nil {
-		if strings.Contains(os.Getenv("LUATEST_INTERPRETERS"), "luajit") {
-			t.Fatal("luajit is not on PATH (LUATEST_INTERPRETERS)")
-		}
-		t.Skip("luajit is not on PATH")
-	}
+	luajit = findLuaJIT(t)
 	dir = t.TempDir()
 	sources := moonFiles(t, data+"/modules")
 	var rels []string
@@ -64,6 +58,20 @@ func oracleSetup(t *testing.T) (luajit, dir string, mods []oracleModule) {
 		mods = append(mods, oracleModule{name, stub})
 	}
 	return luajit, dir, mods
+}
+
+// findLuaJIT returns luajit's path; it skips without it (unless
+// LUATEST_INTERPRETERS names it).
+func findLuaJIT(t *testing.T) string {
+	t.Helper()
+	luajit, err := exec.LookPath("luajit")
+	if err != nil {
+		if strings.Contains(os.Getenv("LUATEST_INTERPRETERS"), "luajit") {
+			t.Fatal("luajit is not on PATH (LUATEST_INTERPRETERS)")
+		}
+		t.Skip("luajit is not on PATH")
+	}
+	return luajit
 }
 
 // oracleRun checks the claims of a stub of module m and returns the
