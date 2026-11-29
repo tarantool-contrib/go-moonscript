@@ -21,6 +21,35 @@ local CounterClass = {}
 ---@param start any
 function CounterClass.__init(self, start) end
 
+---@class Wrapped
+---@field __class Wrapped.Class
+local Wrapped = {}
+
+---@param cls any
+function Wrapped:__inherited(cls) end
+
+---@class Wrapped.Class
+---@overload fun(): Wrapped
+---@field __name string
+---@field __base Wrapped
+---@field __init fun(self: Wrapped)
+---@field __inherited? fun(self: Wrapped.Class, child: table)
+local WrappedClass = {}
+
+---@class Child: Wrapped
+---@field name? any
+---@field __class Child.Class
+local Child = {}
+
+---@class Child.Class: Wrapped.Class
+---@overload fun(name: any): Child
+---@field __name string
+---@field __base Child
+---@field __parent Wrapped.Class
+---@field __init function
+---@field __inherited? fun(self: Child.Class, child: table)
+local ChildClass = {}
+
 ---@class edges
 local M = {}
 
@@ -69,5 +98,7 @@ M.wb.f = nil
 function M.upper(s) end
 
 M.Counter = CounterClass
+
+M.Child = ChildClass
 
 return M

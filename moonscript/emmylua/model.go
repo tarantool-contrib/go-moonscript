@@ -1450,6 +1450,24 @@ func literal(v any) bool {
 	return false
 }
 
+// inherited reports whether a class of the module c extends, directly or
+// not, has an __inherited: the compiled class calls it with c when c is
+// made, and it may replace c's __init (with a function of its own that
+// calls the old one, to change the instances). The class's __init is then
+// a function of any signature; the constructor call keeps new's.
+func (c *class) inherited() bool {
+	for k := c.parent; k != nil; k = k.parent {
+		for _, ms := range [][]*member{k.methods, k.statics} {
+			for _, mm := range ms {
+				if mm.key == "__inherited" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // ctorParams returns the constructor of a class, inherited from a class
 // of the module; nil and false for an unknown one (another module's).
 func (c *class) ctorFn() (fn *member, known bool) {

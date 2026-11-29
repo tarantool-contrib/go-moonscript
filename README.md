@@ -226,7 +226,9 @@ It does not see what code it calls does: a function that sets a field of
 a table passed to it, a function of the module run later that assigns a
 variable of the module, a parent class's `__inherited` that changes its
 children, a metatable, `rawset` or `debug` change values without the stub
-knowing. A file that calls `module` or `setfenv` assigns the globals of
+knowing. (Of a class whose parent, or an ancestor, is a class of the
+module with an `__inherited`, the stub declares `__init` a `function`:
+the hook may replace it; the constructor keeps `new`'s parameters.) A file that calls `module` or `setfenv` assigns the globals of
 another table: the stub declares none, and its value is `any`. The
 stub's `---@meta` names no module, the tool
 names it after the stub's path: emmylua 0.25.1 resolves a `require` to the

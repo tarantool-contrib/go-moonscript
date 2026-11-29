@@ -44,4 +44,16 @@ class Counter
   get: => @count
 
 M.Counter = Counter
+
+-- a parent's __inherited that replaces the __init of its children
+class Wrapped
+  __inherited: (cls) =>
+    old = cls.__init
+    cls.__init = (...) =>
+      old @, ...
+      @wrapped = true
+class Child extends Wrapped
+  new: (@name) =>
+
+M.Child = Child
 M

@@ -5,6 +5,7 @@
 return {
   edges = {
     Counter = { { 1 }, { n = 1 }, { false } },
+    Child = { { "c" }, { n = 1 } },
   },
   greeter = {
     Bar = { {} },

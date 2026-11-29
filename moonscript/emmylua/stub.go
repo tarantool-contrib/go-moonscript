@@ -608,7 +608,7 @@ func (w *writer) classDocs(c *class, annotate bool) (instance, object []string) 
 		case c.extern != "":
 			machinery("__parent", c.extern+".Class")
 		}
-		if (c.ctor == nil || annotate) && !statics["__init"] {
+		if (c.ctor == nil || annotate || c.inherited()) && !statics["__init"] {
 			w.line("---@field __init " + w.initType(c))
 		}
 		if !written("__inherited") && !statics["__inherited"] {
@@ -654,7 +654,7 @@ func (w *writer) class(c *class) {
 	} else {
 		w.line("local " + c.clocal + " = {}")
 	}
-	if c.ctor != nil {
+	if c.ctor != nil && !c.inherited() {
 		w.blank()
 		w.funcDocs(c.ctor.doc, c.ctor.fn, []docLine{selfParam(c.typ)}, false)
 		ps := append([]param{{name: "self"}}, params(c.ctor.fn)...)
@@ -771,8 +771,12 @@ func (w *writer) ctorType(c *class) string {
 	return "fun(): " + c.typ
 }
 
-// initType is the type of __init when the class has no new.
+// initType is the type of __init when the class has no new, or an
+// __inherited may replace it.
 func (w *writer) initType(c *class) string {
+	if c.inherited() {
+		return "function"
+	}
 	ctor, known := c.ctorFn()
 	ps := []string{"self: " + c.typ}
 	switch {

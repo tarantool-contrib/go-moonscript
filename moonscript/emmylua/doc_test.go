@@ -396,6 +396,25 @@ class A
   __index: (k) => 1
   m: => 2
 A`, []string{"function A:m() end"}, []string{"__index"}},
+		{"a parent's __inherited may replace __init", `
+class P
+  __inherited: (cls) =>
+    old = cls.__init
+    cls.__init = (...) => old @, ...
+class A extends P
+  new: (@x) =>
+class B extends A
+  new: (@y) =>
+class Q
+class C extends Q
+  new: (@z) =>
+{:A, :B, :C}`, []string{
+			"---@overload fun(x: any): A",
+			"---@field __init function\n---@field __inherited? fun(self: A.Class, child: table)\nlocal AClass = {}\n",
+			"---@overload fun(y: any): B",
+			"---@field __init function\n---@field __inherited? fun(self: B.Class, child: table)\nlocal BClass = {}\n",
+			"function CClass.__init(self, z) end",
+		}, []string{"AClass.__init(", "BClass.__init("}},
 		{"a with ending in a return returns what it returns", `
 f = (a) ->
   with math

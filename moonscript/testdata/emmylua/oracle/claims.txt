@@ -1,3 +1,4 @@
+edges: func ret.Child.__parent.__base.__inherited (2) -> (0) OK
 edges: func ret.Counter.__base.get (1) -> (1) OK
 edges: func ret.Counter.__init (2) OK
 edges: func ret.a (2) -> (1) OK
@@ -9,10 +10,20 @@ edges: func ret.pair (0) -> (2) OK
 edges: func ret.two (0) -> (1, ...) OK
 edges: func ret.upper (1) -> (0, ...) OK
 edges: func ret.wa.f (0) -> (1) OK
+edges: instance ret.Child Child {} OK
+edges: instance ret.Child.__parent Wrapped {} SKIP (no factory)
 edges: instance ret.Counter Counter {tick} OK
+edges: same ret.Child.__base.__class ret.Child OK
+edges: same ret.Child.__parent.__base.__class ret.Child.__parent OK
 edges: same ret.Counter.__base.__class ret.Counter OK
+edges: string ret.Child.__name OK
+edges: string ret.Child.__parent.__name OK
 edges: string ret.Counter.__name OK
 edges: table ret OK
+edges: table ret.Child OK
+edges: table ret.Child.__base OK
+edges: table ret.Child.__parent OK
+edges: table ret.Child.__parent.__base OK
 edges: table ret.Counter OK
 edges: table ret.Counter.__base OK
 edges: table ret.wa OK

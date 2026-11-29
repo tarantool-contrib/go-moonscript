@@ -142,6 +142,7 @@ func TestOracleCatches(t *testing.T) {
 		{"no variadic tail", "edges", "---@return any ...\nfunction M.forward()", "function M.forward()", "func ret.forward"},
 		{"one fixed value more", "edges", "---@return any\n---@return any ...\nfunction M.two()", "---@return any\n---@return any\n---@return any ...\nfunction M.two()", "func ret.two"},
 		{"a parameter less", "util", "function M.join(sep, ...) end", "function M.join(...) end", "func ret.join"},
+		{"__init as new, though __inherited replaces it", "edges", "---@field __init function\n---@field __inherited? fun(self: Child.Class, child: table)\nlocal ChildClass = {}\n", "---@field __inherited? fun(self: Child.Class, child: table)\nlocal ChildClass = {}\n\n---@param self Child\n---@param name any\nfunction ChildClass.__init(self, name) end\n", "func ret.Child.__init"},
 		{"another class's base", "edges", "M.Counter = CounterClass", "M.Counter = M.wa", "same ret.Counter"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
