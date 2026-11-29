@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
@@ -547,6 +548,54 @@ func compileAndWrite(src, dest, stubDest string, opts compileOpts) error {
 	return writeFile(dest, code)
 }
 
+// checkStubTargets fails when the EmmyLua stub of a file would be written
+// where the compiled code of a file goes (--emmylua-stubs the directory of
+// -t, or -o the stub), before anything is written: one would overwrite the
+// other.
+func checkStubTargets(files []fileTuple, outFile string, hasOutFile, print bool) error {
+	if print {
+		return nil
+	}
+	key := canonicalPath
+	code := map[string]string{}
+	for _, f := range files {
+		target := f.target
+		if hasOutFile {
+			target = outFile
+		}
+		code[key(target)] = f.src
+	}
+	for _, f := range files {
+		if f.stub == "" {
+			continue
+		}
+		if src, ok := code[key(f.stub)]; ok {
+			return errors.New("Error: the EmmyLua stub of " + f.src + " and the compiled code of " + src + " are the same file: " + f.stub)
+		}
+	}
+	return nil
+}
+
+// canonicalPath is the absolute path of the file p names, its directories
+// that exist (and the file, if it does) with their symbolic links
+// resolved, so that two names of one file are the same.
+func canonicalPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	rest := ""
+	for dir := abs; ; dir = filepath.Dir(dir) {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(real, rest)
+		}
+		if parent := filepath.Dir(dir); parent == dir {
+			return abs
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
+}
+
 // moduleName is the name require takes for the module at path, found in
 // the directory argument base ("" for a file argument): as if base were
 // a root of package.path, or the current directory for a file.
@@ -772,6 +821,11 @@ func main() {
 	}
 	if hasTransform {
 		unsupported("--transform")
+	}
+
+	if err := checkStubTargets(files, outFile, hasOutFile, flags["p"]); err != nil {
+		fmt.Fprint(os.Stderr, err.Error()+"\n")
+		os.Exit(1)
 	}
 
 	for _, f := range files {

@@ -168,3 +168,50 @@ func TestEmmyLuaUsageErrors(t *testing.T) {
 		t.Errorf("exit %d: %s", code, stderr)
 	}
 }
+
+// TestEmmyLuaStubTargets: a stub that would be written where compiled code
+// goes is an error before anything is written.
+func TestEmmyLuaStubTargets(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"a.moon": "x = 1\n", "src/b.moon": "y = 2\n"})
+	for _, args := range [][]string{
+		{"-t", "out", "--emmylua-stubs", "out", "a.moon"},
+		{"-t", "out", "--emmylua-stubs", "./out/", "a.moon"},
+		{"--emmylua-stubs", ".", "a.moon"},
+		{"-o", "s/a.lua", "--emmylua-stubs", "s", "a.moon"},
+		{"-t", "out", "--emmylua-stubs", "out", "src"},
+	} {
+		code, _, stderr := runMoonc(t, dir, args...)
+		if code != 1 || !strings.Contains(stderr, "the EmmyLua stub of ") {
+			t.Errorf("%q: exit %d: %s", args, code, stderr)
+		}
+		for _, p := range []string{"out", "s", "a.lua"} {
+			if _, err := os.Stat(filepath.Join(dir, p)); err == nil {
+				t.Errorf("%q: %s written", args, p)
+			}
+		}
+	}
+	// a directory by another name
+	if err := os.Mkdir(filepath.Join(dir, "tgt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("tgt", filepath.Join(dir, "al")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"-t", "tgt", "--emmylua-stubs", "al", "a.moon"},
+		{"-t", "al/x/..", "--emmylua-stubs", "tgt", "a.moon"},
+	} {
+		code, _, stderr := runMoonc(t, dir, args...)
+		if code != 1 || !strings.Contains(stderr, "the EmmyLua stub of ") {
+			t.Errorf("%q: exit %d: %s", args, code, stderr)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tgt", "a.lua")); err == nil {
+		t.Errorf("tgt/a.lua written")
+	}
+	// -p writes no code
+	if code, _, stderr := runMoonc(t, dir, "-p", "--emmylua-stubs", ".", "a.moon"); code != 0 {
+		t.Errorf("-p: exit %d: %s", code, stderr)
+	}
+}
