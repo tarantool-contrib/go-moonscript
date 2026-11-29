@@ -163,28 +163,63 @@ func compileAnnotated(b *Block, v any, _ ...any) any {
 
 // annotatable reports whether the annotations of a function can go
 // before the line that defines it, whose text before the function is
-// prefix: a declaration or an assignment of a name, a field or a table
-// key, where EmmyLua binds them to the function.
+// prefix: a declaration or an assignment of a name, a field (a.b, a["b"])
+// or a table key (["b"]), where EmmyLua binds them to the function.
 func annotatable(prefix string) bool {
 	p, ok := strings.CutSuffix(prefix, " = ")
 	if !ok {
 		return false
 	}
 	p = strings.TrimPrefix(p, "local ")
-	if strings.HasPrefix(p, `["`) && strings.HasSuffix(p, `"]`) {
-		return !strings.ContainsAny(p[2:len(p)-2], `\"`)
+	if rest, ok := cutStringKey(p); ok {
+		return rest == ""
 	}
-	for _, part := range strings.Split(p, ".") {
-		if part == "" || luaKeywords[part] || part[0] >= '0' && part[0] <= '9' {
-			return false
-		}
-		for i := 0; i < len(part); i++ {
-			if c := part[i]; !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+	p, ok = cutName(p)
+	if !ok {
+		return false
+	}
+	for p != "" {
+		switch {
+		case strings.HasPrefix(p, "."):
+			if p, ok = cutName(p[1:]); !ok {
+				return false
+			}
+		default:
+			if p, ok = cutStringKey(p); !ok {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// cutName cuts the Lua name s starts with.
+func cutName(s string) (rest string, ok bool) {
+	i := 0
+	for i < len(s) {
+		c := s[i]
+		if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			break
+		}
+		i++
+	}
+	if i == 0 || s[0] >= '0' && s[0] <= '9' || luaKeywords[s[:i]] {
+		return s, false
+	}
+	return s[i:], true
+}
+
+// cutStringKey cuts the index by a string without escapes s starts with,
+// ["key"].
+func cutStringKey(s string) (rest string, ok bool) {
+	if !strings.HasPrefix(s, `["`) {
+		return s, false
+	}
+	end := strings.Index(s[2:], `"]`)
+	if end < 0 || strings.ContainsAny(s[2:2+end], `\"`) {
+		return s, false
+	}
+	return s[2+end+2:], true
 }
 
 // isAnnotation reports whether an output line is an annotation line, the
