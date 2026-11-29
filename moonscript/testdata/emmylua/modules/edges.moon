@@ -18,7 +18,17 @@ f = (x) -> x
 do
   f = (x, y) -> y
 
-M = {:method, :pair, :forward, :a, :b, :f}
+-- one value, then all of a call's
+two = -> 1, pair!
+
+M = {:method, :pair, :forward, :two, :a, :b, :f}
+
+-- a with block in a with block sets the fields of its own subject
+M.wa = {f: -> 1}
+M.wb = {f: -> 2}
+with M.wa
+  with M.wb
+    .f = 42
 
 ---@param s string
 M["upper"] = (s) -> s\upper!

@@ -36,6 +36,10 @@ function M.pair() end
 ---@return any ...
 function M.forward() end
 
+---@return any
+---@return any ...
+function M.two() end
+
 ---@param x any
 ---@param y any
 ---@return any
@@ -49,6 +53,16 @@ function M.b(x) end
 ---@param y any
 ---@return any
 function M.f(x, y) end
+
+M.wa = {}
+
+---@return any
+function M.wa.f() end
+
+M.wb = {}
+
+---@type any
+M.wb.f = nil
 
 ---@param s string
 ---@return any ...

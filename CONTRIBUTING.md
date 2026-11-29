@@ -185,7 +185,15 @@ Lua have no diagnostic about their annotations, and the Lua code of
 `moonscript/testdata/emmylua/consumers/`, which uses the stubs, gets the
 diagnostics its `-- want:` comments name and no other (with the modules'
 compiled Lua in the workspace too). Run it after a change of the stubs or
-the annotations. `corpus -emmylua -emmylua-out DIR -emmylua-oracle
+the annotations. `TestOracle` (with luajit on PATH) checks what the
+generated stubs of `moonscript/testdata/emmylua/modules` claim against
+their compiled Lua running on LuaJIT ([`internal/emmyoracle`](internal/emmyoracle/claims.go)):
+the functions' parameters and the summary of their return instructions,
+the tables, aliases and class machinery, the required fields of
+instances made by `moonscript/testdata/emmylua/oracle/factories.lua`;
+`oracle/claims.txt` lists the claims checked (`-update` rewrites it), so
+that a stub claiming less differs too, and `TestOracleCatches` checks the
+oracle itself on stubs broken by hand. `corpus -emmylua -emmylua-out DIR -emmylua-oracle
 emmylua-oracle:0.25.1` does it over the corpus (see
 [`internal/tools/corpus/emmylua.go`](internal/tools/corpus/emmylua.go)).
 

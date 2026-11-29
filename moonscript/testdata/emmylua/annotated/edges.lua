@@ -44,14 +44,40 @@ do
     return y
   end
 end
+local two
+---@return any
+---@return any ...
+two = function()
+  return 1, pair()
+end
 local M = {
   method = method,
   pair = pair,
   forward = forward,
+  two = two,
   a = a,
   b = b,
   f = f
 }
+M.wa = {
+  ---@return any
+  f = function()
+    return 1
+  end
+}
+M.wb = {
+  ---@return any
+  f = function()
+    return 2
+  end
+}
+do
+  local _with_0 = M.wa
+  do
+    local _with_1 = M.wb
+    _with_1.f = 42
+  end
+end
 ---@param s string
 ---@return any ...
 M["upper"] = function(s)

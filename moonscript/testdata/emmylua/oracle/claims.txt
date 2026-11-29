@@ -1,0 +1,85 @@
+edges: func ret.Counter.__base.get (1) -> (1) OK
+edges: func ret.Counter.__init (2) OK
+edges: func ret.a (2) -> (1) OK
+edges: func ret.b (1) -> (1) OK
+edges: func ret.f (2) -> (1) OK
+edges: func ret.forward (0) -> (0, ...) OK
+edges: func ret.method (2) -> (1) OK
+edges: func ret.pair (0) -> (2) OK
+edges: func ret.two (0) -> (1, ...) OK
+edges: func ret.upper (1) -> (0, ...) OK
+edges: func ret.wa.f (0) -> (1) OK
+edges: instance ret.Counter Counter {tick} OK
+edges: same ret.Counter.__base.__class ret.Counter OK
+edges: string ret.Counter.__name OK
+edges: table ret OK
+edges: table ret.Counter OK
+edges: table ret.Counter.__base OK
+edges: table ret.wa OK
+edges: table ret.wb OK
+globals: func G.Logger.__base.log (2) -> (0, ...) OK
+globals: func G.greet (1) -> (1) OK
+globals: instance G.Logger Logger {} OK
+globals: same G.Logger.__base.__class G.Logger OK
+globals: string G.Logger.__name OK
+globals: table G.Logger OK
+globals: table G.Logger.__base OK
+greeter: func ret.__base.greet (2) -> (1) OK
+greeter: func ret.__init (2) OK
+greeter: func ret.__parent.__base.hello (1) -> (1) OK
+greeter: instance ret Foo {} OK
+greeter: instance ret.__parent Bar {} OK
+greeter: present ret.count OK
+greeter: same ret.__base.__class ret OK
+greeter: same ret.__parent.__base.__class ret.__parent OK
+greeter: string ret.__name OK
+greeter: string ret.__parent.__name OK
+greeter: table ret OK
+greeter: table ret.__base OK
+greeter: table ret.__parent OK
+greeter: table ret.__parent.__base OK
+registry: func ret.Entry.__base.get (1) -> (1) OK
+registry: func ret.Entry.__init (3) OK
+registry: func ret.Tagged.__base.tag (2) -> (1) OK
+registry: func ret.add (2) -> (1) OK
+registry: instance ret.Entry Entry {} OK
+registry: instance ret.Tagged Tagged {} OK
+registry: same ret.Entry.__base.__class ret.Entry OK
+registry: same ret.Tagged.__base.__class ret.Tagged OK
+registry: same ret.Tagged.__parent ret.Entry OK
+registry: string ret.Entry.__name OK
+registry: string ret.Tagged.__name OK
+registry: table ret OK
+registry: table ret.Entry OK
+registry: table ret.Entry.__base OK
+registry: table ret.Tagged OK
+registry: table ret.Tagged.__base OK
+registry: table ret.entries OK
+shapes.base: func ret.__base.area (1) -> (1) OK
+shapes.base: func ret.__base.describe (2) -> (0, ...) OK
+shapes.base: func ret.__base.rename (2) -> (0) OK
+shapes.base: func ret.__init (2) OK
+shapes.base: func ret.create (2) -> (0, ...) OK
+shapes.base: func ret.unit (0) -> (1) OK
+shapes.base: instance ret Shape {} OK
+shapes.base: present ret.count OK
+shapes.base: same ret.__base.__class ret OK
+shapes.base: string ret.__name OK
+shapes.base: table ret OK
+shapes.base: table ret.__base OK
+shapes.square: func ret.__base.area (1) -> (1) OK
+shapes.square: func ret.__base.scale (2) -> (1) OK
+shapes.square: func ret.__init (2) OK
+shapes.square: instance ret Square {} OK
+shapes.square: same ret.__base.__class ret OK
+shapes.square: string ret.__name OK
+shapes.square: table ret OK
+shapes.square: table ret.__base OK
+util: func ret.concat (2) -> (1) OK
+util: func ret.double (1) -> (1) OK
+util: func ret.join (1, ...) -> (0, ...) OK
+util: func ret.nested.inner (1) -> (1) OK
+util: func ret.pair (0) -> (2) OK
+util: func ret.split (2) -> (1) OK
+util: table ret OK
+util: table ret.nested OK
