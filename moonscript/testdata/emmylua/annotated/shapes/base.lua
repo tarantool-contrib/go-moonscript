@@ -13,7 +13,7 @@ do
   local _class_0
   ---A shape with a name.
   ---@class Shape
-  ---@field name any
+  ---@field name? any
   ---@field renamed? any
   ---@field __class Shape.Class
   local _base_0 = {

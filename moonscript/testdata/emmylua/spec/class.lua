@@ -1,12 +1,12 @@
 ---@meta
 
 ---@class Hello
----@field test any
----@field world any
+---@field test? any
+---@field world? any
 ---@field __class Hello.Class
 local Hello = {}
 
----@return any
+---@return any ...
 function Hello:hello() end
 
 ---@return any
@@ -28,7 +28,7 @@ function HelloClass.__init(self, test, world) end
 ---@field __class Simple.Class
 local Simple = {}
 
----@return any
+---@return any ...
 function Simple:cool() end
 
 ---@class Simple.Class
@@ -59,7 +59,7 @@ function YikesClass.__init(self) end
 local Hi = {}
 
 ---@param num any
----@return any
+---@return any ...
 function Hi:cool(num) end
 
 ---@class Hi.Class
@@ -77,7 +77,7 @@ function HiClass.__init(self, arg) end
 ---@field __class Simple_2.Class
 local Simple_ = {}
 
----@return any
+---@return any ...
 function Simple_:cool() end
 
 ---@class Simple_2.Class: Hi.Class
@@ -108,7 +108,7 @@ local OkayClass = {}
 ---@field __class Biggie.Class
 local Biggie = {}
 
----@return any
+---@return any ...
 function Biggie:something() end
 
 ---@class Biggie.Class: Okay.Class
@@ -124,7 +124,7 @@ local BiggieClass = {}
 ---@field __class Yeah.Class
 local Yeah = {}
 
----@return any
+---@return any ...
 function Yeah:okay() end
 
 ---@class Yeah.Class
@@ -139,7 +139,7 @@ local YeahClass = {}
 ---@field __class What.Class
 local What = {}
 
----@return any
+---@return any ...
 function What:something() end
 
 ---@class What.Class

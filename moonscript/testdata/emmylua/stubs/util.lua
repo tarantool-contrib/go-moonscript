@@ -18,7 +18,7 @@ function M.pair() end
 
 ---@param sep any
 ---@param ... any
----@return any
+---@return any ...
 function M.join(sep, ...) end
 
 ---@deprecated use join

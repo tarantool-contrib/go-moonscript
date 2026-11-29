@@ -1,7 +1,7 @@
 ---@meta
 
 ---@class Square: Shape
----@field side any
+---@field side? any
 ---@field __class Square.Class
 local Square = {}
 

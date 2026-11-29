@@ -69,7 +69,7 @@ func Annotations(src string, f *parse.File, opts Options) compiler.Annotator {
 			return
 		}
 		if n.Kind() == "fndef" {
-			var pre []docLine
+			pre := valueSelf(n)
 			if l, ok := self[n]; ok {
 				pre = []docLine{l}
 			}

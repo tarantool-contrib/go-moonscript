@@ -168,7 +168,7 @@ Foo
 ---@meta
 
 ---@class Foo: Bar
----@field name any
+---@field name? any
 ---@field __class Foo.Class
 local Foo = {}
 
@@ -193,8 +193,12 @@ return FooClass
 ```
 
 - a class is two types: its instances (`Foo`: the fields assigned to
-  `@name` in `new`, and as optional ones in the other methods, the methods,
-  the values of the class body, `__class`) and its class object
+  `@name` in `new`, optional (`name?`) unless every path of `new` assigns
+  them a value that is not nil (a literal, a function, an arithmetic
+  operation; any value typed by a written `---@type`) and nothing clears
+  them after; as optional ones in the other methods; the methods, a method
+  that a field of the same name may hide declared a field of any type; the
+  values of the class body; `__class`) and its class object
   (`Foo.Class`: the constructor as an `---@overload`, the class variables
   and functions, `__name`, `__base`, `__parent`, `__init`). Neither claims
   the other's members (a class object also reaches the methods, through its
@@ -203,13 +207,25 @@ return FooClass
   parent expression (`extends Bar`, `extends lapis.Application`), whose
   stub declares it;
 - a function: its parameters (a default value makes one optional, `x?`,
-  but does not type it) and as many `any` results as it returns;
+  but does not type it; a fat arrow outside a class takes `self` first)
+  and as many `any` results as it returns, `any ...` for the values of a
+  call or of `...` it ends with;
 - the globals of `export` (and of `export *`, `export ^`);
 - the value the file returns, what `require` gives: a class (its class
   object), a function, a table (its fields, `M = {}` filled by `M.name =
-  ...` too, a class `---@class` named after the module), another module.
+  ...` and `M["name"] = ...` too, a class `---@class` named after the
+  module), another module.
 
-Anything else is `any`. The stub's `---@meta` names no module, the tool
+Anything else is `any`: a local, a global or a field an `if`, a `switch`
+or a loop may assign (not a local of its own block), a variable assigned
+twice by one assignment (`a, a = x, y`) or by destructuring, the value of
+a file that returns in a branch or a block or ends with one.
+
+The stub follows the statements of the module as they run when it loads.
+It does not see what code it calls does: a function that sets a field of
+a table passed to it, a function of the module run later that assigns a
+variable of the module, a metatable, `rawset` or `debug` change values
+without the stub knowing. The stub's `---@meta` names no module, the tool
 names it after the stub's path: emmylua 0.25.1 resolves a `require` to the
 first file it registered for the module, and it registers a meta file that
 names its module after the module's other files, so the module's compiled

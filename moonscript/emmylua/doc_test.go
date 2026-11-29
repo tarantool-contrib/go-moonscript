@@ -18,6 +18,10 @@ func TestRecognize(t *testing.T) {
 		{"---@param t table<string, integer>|nil desc", "param", "t", "table<string, integer>|nil", false},
 		{"---@param m \"a\" | \"b\"", "param", "m", `"a" | "b"`, false},
 		{"---@param x string[]? desc", "param", "x", "string[]?", false},
+		{"---@param x ffi.cdata* the pointer", "param", "x", "ffi.cdata*", false},
+		{"---@param x ffi.cdata*", "param", "x", "ffi.cdata*", false},
+		{"---@param x ffi.cdata*|nil", "param", "x", "ffi.cdata*|nil", false},
+		{"---@param ... string...", "param", "...", "string...", false},
 		{"---@param x { a: integer, b?: string } desc", "param", "x", "{ a: integer, b?: string }", false},
 		{"---@field private count integer", "field", "count", "integer", false},
 		{"---@field (partial) readonly x? number", "field", "x", "number", true},
@@ -156,7 +160,7 @@ class A
   s: (v) -> v
   "a key": 1
 A`, []string{
-			"---@class A\n---@field x any\n---@field y any\n---@field z? any\n---@field [\"a key\"] any\n---@field __class A.Class",
+			"---@class A\n---@field x? any\n---@field y any\n---@field z? any\n---@field [\"a key\"] any\n---@field __class A.Class",
 			"function A:m() end", "---@param v any\n---@return any\nfunction A.s(v) end",
 		}, nil},
 		{"class variables and functions of the class object", `
@@ -206,6 +210,232 @@ N = 1`, []string{"---@class E.Class\n---@overload fun(): E", "\nE = {}", "functi
 		{"keys that are not names", `{["end"]: (x) -> x, "a b": 1}`, nil, nil},
 		{"a returned function", `(x) -> x`, []string{"local function M(x) end\n\nreturn M"}, nil},
 		{"a returned call", `f!`, []string{"---@type any\nlocal M\n\nreturn M"}, nil},
+		{"a fat arrow outside a class takes self", `
+f = (x) => x
+{:f, g: => 1}`, []string{"---@param self any\n---@param x any\n---@return any\nfunction M.f(self, x) end",
+			"---@param self any\n---@return any\nfunction M.g(self) end"}, nil},
+		{"a returned fat arrow takes self", `(x) => x`, []string{"---@param self any\n---@param x any\n---@return any\nlocal function M(self, x) end"}, nil},
+		{"an assignment reads its values before it writes", `
+a = (x) -> x
+b = (x, y) -> y
+a, b = b, a
+{:a, :b}`, []string{"function M.a(x, y) end", "function M.b(x) end"}, []string{"M.b = M.a"}},
+		{"a do block assigns the outer locals", `
+f = (x) -> x
+do
+  f = (x, y) -> y
+  g = (z) -> z
+f`, []string{"local function M(x, y) end"}, []string{"M(x) end"}},
+		{"a do block's local x is its own", `
+f = (x) -> x
+do
+  local f
+  f = (x, y) -> y
+f`, []string{"local function M(x) end"}, nil},
+		{"local * declares only the names not declared", `
+f = (x) -> x
+do
+  local *
+  f = (x, y) -> y
+f`, []string{"local function M(x, y) end"}, nil},
+		{"a branch or a loop may assign", `
+f = (x) -> x
+M = {g: (x) -> x}
+if cond
+  f = (x, y) -> y
+  M.g = 1
+for i = 1, 2
+  M.h = i
+M.k = 2 if cond
+{:f, :M}`, []string{"---@type any\nM.f = nil", "M.M = {}", "---@type any\nM.M.g = nil", "---@type any\nM.M.h = nil", "---@type any\nM.M.k = nil"}, []string{"M.f(", "M.M.g("}},
+		{"a branch may assign an exported global", `
+export F = (x) -> x
+F = 42 if true
+{}`, []string{"---@type any\nF = nil"}, []string{"function F("}},
+		{"a local x hides the outer one from where it is", `
+f = (x) -> x
+do
+  f = (x, y) -> y
+  local f
+  f = -> 7
+f`, []string{"local function M(x, y) end"}, nil},
+		{"local ^ declares no lower-case name", `
+f = (x) -> x
+do
+  local ^
+  f = (x, y) -> y
+f`, []string{"local function M(x, y) end"}, nil},
+		{"a with block assigns the outer locals", `
+f = (x) -> x
+with {}
+  f = (x, y) -> y
+f`, []string{"local function M(x, y) end"}, nil},
+		{"a with block's fields, in order", `
+with M = {}
+  g = (x) -> x
+  .f = g
+  .h = 1
+`, []string{"function M.f(x) end", "---@type any\nM.h = nil", "return M"}, nil},
+		{"a name assigned twice by one assignment is any", `
+x = (a) -> a
+x, x = ((a, b) -> b), ((a, b, c) -> c)
+M = {}
+M.f, M.f = 1, 2
+{:x, :M}`, []string{"---@type any\nM.x = nil", "---@type any\nM.M.f = nil"}, []string{"M.x(", "(a, b, c)"}},
+		{"a branch's own local does not change the outer one", `
+f = (x) -> x
+if true
+  local f
+  f = -> 7
+for f = 1, 2
+  f = 3
+for k, f in pairs {}
+  f = 3
+f`, []string{"local function M(x) end"}, nil},
+		{"an if expression may assign", `
+f = (x) -> x
+y = if c
+  f = 1
+  2
+f`, []string{"---@type any\nlocal M"}, nil},
+		{"an update assigns a value of no known type", `
+f = (x) -> x
+M = {g: (x) -> x}
+f ..= "s"
+M.g += 1
+{:f, :M}`, []string{"---@type any\nM.f = nil", "---@type any\nM.M.g = nil"}, []string{"M.f(", "M.M.g("}},
+		{"with x = v declares x in its block", `
+with q = {f: -> 1}
+  .ok = true
+q`, []string{"---@type any\nlocal M"}, []string{"M.f", "M.ok"}},
+		{"with x = v assigns a declared x", `
+q = 1
+with q = {f: -> 1}
+  .ok = true
+q`, []string{"function M.f() end", "M.ok = nil"}, nil},
+		{"a with block in a branch sets the fields of its subject", `
+a = {f: -> 1}
+b = {f: -> 2}
+with a
+  if true
+    with b
+      .f = 42
+{:a, :b}`, []string{"function M.a.f() end", "---@type any\nM.b.f = nil"}, []string{"M.b.f("}},
+		{"an alias in a branch sets the fields of its table", `
+m = {f: -> 1}
+if true
+  a = m
+  a.f = 42
+m`, []string{"---@type any\nM.f = nil"}, []string{"M.f("}},
+		{"a destructuring assignment assigns its names", `
+f = (x) -> x
+M = {g: (x) -> x}
+{:f, a: {M.g}} = {f: 42}
+if c
+  {:M} = {}
+{:f, :M}`, []string{"---@type any\nM.f = nil", "---@type any\nM.M = nil"}, []string{"M.f(", "M.M.g("}},
+		{"export in a branch exports what it assigns after, in it", `
+if true
+  export *
+  Foo = -> 42
+if true
+  Bar = 1
+{}`, []string{"---@type any\nFoo = nil"}, []string{"Bar"}},
+		{"an operation of unknown operands may be nil", `
+class C
+  new: (v) =>
+    @x = v + v
+    @y = 1 + 2
+    @z = v == 1
+    @w = -v
+    @c = "a" .. "b"
+C`, []string{"---@field x? any\n---@field y any\n---@field z any\n---@field w? any\n---@field c any"}, nil},
+		{"a function of new may clear a field later", `
+class C
+  new: =>
+    @clear = -> @x = nil
+    @x = 1
+    @keep = -> @y = 2
+    @y = 1
+C`, []string{"---@field clear any\n---@field x? any\n---@field keep any\n---@field y any"}, nil},
+		{"a file ending in an if returns any", `
+if true
+  {f: (x) -> x}
+else
+  {f: (x) -> x}`, []string{"---@type any\nlocal M\n\nreturn M"}, nil},
+		{"a file ending in a do returns any", `
+do
+  {f: (x) -> x}`, []string{"---@type any\nlocal M\n\nreturn M"}, nil},
+		{"a file that returns in a branch returns any", `
+if cond
+  return {a: 1}
+{b: 2}`, []string{"---@type any\nlocal M\n\nreturn M"}, []string{"M.b"}},
+		{"a call or ... last returns more values", `
+pair = -> return 1, 2
+forward = -> pair!
+two = -> 1, pair!
+one = -> (pair!)
+va = (...) -> ...
+cond = (x) -> if x then pair! else 1
+{:pair, :forward, :two, :one, :va, :cond}`, []string{
+			"---@return any\n---@return any\nfunction M.pair() end",
+			"---@return any ...\nfunction M.forward() end",
+			"---@return any\n---@return any ...\nfunction M.two() end",
+			"---@return any\nfunction M.one() end",
+			"---@param ... any\n---@return any ...\nfunction M.va(...) end",
+			"---@param x any\n---@return any\n---@return any ...\nfunction M.cond(x) end",
+		}, nil},
+		{"fields by a string index", `
+M = {}
+---@param x string
+M["f"] = (x) -> x
+M["a b"] = 1
+M
+`, []string{"---@param x string\n---@return any\nfunction M.f(x) end", `M["a b"] = nil`}, nil},
+		{"a field of an instance hides a method", `
+class C
+  new: => @ping = 0
+  ping: => 42
+  pong: => @pong = 1
+C`, []string{"---@class C\n---@field ping any\n---@field pong any\n---@field __class"}, []string{"function C:ping", "function C:pong"}},
+		{"fields new may not assign are optional", `
+class C
+  new: (ok, @a, @a2 = 1, x) =>
+    @b = 1
+    @c = 2 if ok
+    if ok
+      @d = 3
+    cb = -> @e = 4
+    @f = nil
+    @g = 5 if ok
+    @g = 6
+    @i = x
+    ---@type integer
+    @j = x
+    @k = 1
+    @k = nil
+    @l, @l = 1, 2
+    @m, @n = 1
+    @o = 1
+    return if ok
+    @h = 7
+  clear: => @o = nil
+  keep: => @b = 2
+C`, []string{"---@field a? any\n---@field a2 any\n---@field b any\n---@field c? any\n---@field d? any\n" +
+			"---@field f? any\n---@field g any\n---@field i? any\n---@field j integer\n---@field k? any\n---@field l? any\n" +
+			"---@field m any\n---@field n? any\n---@field o? any\n---@field h? any\n---@field e? any"}, nil},
+		{"a field new clears is optional", `
+class C
+  new: (x) =>
+    @x = x
+    @z = 1
+    @z = nil
+C`, []string{"---@field x? any\n---@field z? any"}, nil},
+		{"a pointer type is copied whole", `
+class C
+  ---@param x ffi.cdata*
+  new: (x) => nil
+C`, []string{"---@overload fun(x: ffi.cdata*): C"}, []string{"ffi.cdata)", "ffi.cdata:"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			module := "mod"

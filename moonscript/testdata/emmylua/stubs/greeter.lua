@@ -16,7 +16,7 @@ function Bar:hello() end
 local BarClass = {}
 
 ---@class Foo: Bar
----@field name any
+---@field name? any
 ---@field __class Foo.Class
 local Foo = {}
 

@@ -2,7 +2,7 @@
 
 ---A shape with a name.
 ---@class Shape
----@field name any
+---@field name? any
 ---@field renamed? any
 ---@field __class Shape.Class
 local Shape = {}

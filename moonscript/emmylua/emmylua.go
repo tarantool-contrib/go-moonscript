@@ -3,11 +3,14 @@
 // annotations of the compiled Lua (Annotations).
 //
 // A stub declares what the module's structure shows: its classes (the
-// instance type, with the fields assigned in new and the methods, and the
-// class object's type, with the constructor, the class variables and
-// MoonScript's __name, __base, __parent and __init), its functions with
-// their parameters (a default value makes one optional), the globals it
-// exports and the value the file returns. What it cannot know is any.
+// instance type, with the fields assigned in new, optional unless every
+// path of new assigns them a value that is not nil, and the methods, and the class object's type,
+// with the constructor, the class variables and MoonScript's __name,
+// __base, __parent and __init), its functions with their parameters (a
+// default value makes one optional, a fat arrow takes self) and results,
+// the globals it exports and the value the file returns. What it cannot
+// know is any: what a branch or a loop may assign, the values of a call a
+// function returns.
 //
 // The annotations written in the module's comments ("---@param x integer",
 // any "---@" line, "---|" lines and "---" descriptions) are bound to the

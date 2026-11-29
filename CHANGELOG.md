@@ -60,10 +60,13 @@ of the Go Lua tooling of tarantool-contrib.
 - EmmyLua for the compiled modules (#6): `moonc --emmylua-stubs DIR`
   writes a `---@meta` stub per module (its classes as an instance type and
   a class object type, with the constructor, methods, fields, class
-  variables and `__name`, `__base`, `__parent`, `__class`; its functions'
-  parameters, a default making one optional; the globals of `export`; the
-  value the file returns), and `moonc --emmylua-annotate` writes the same
-  annotations into the compiled Lua, the line map counting them. The
+  variables and `__name`, `__base`, `__parent`, `__class`, a field
+  optional unless every path of `new` assigns it a value that is not nil;
+  its functions' parameters, a default making one optional, and results,
+  `any ...` for a call they end with; the globals of `export`; the value
+  the file returns; what a branch or a loop may assign is `any`), and
+  `moonc --emmylua-annotate` writes the same annotations into the
+  compiled Lua, the line map counting them. The
   EmmyLua annotations written in the `.moon` comments (`---@param`,
   `---@return`, `---@class`, any `---@` tag, `---|` and `---`
   descriptions) bind by EmmyLua's rule and go in as written, replacing the
@@ -73,7 +76,9 @@ of the Go Lua tooling of tarantool-contrib.
   comments of the source (the tree is the same). Checked with
   emmylua_check 0.25.1 (`scripts/check-emmylua.sh`), against the compiled
   Lua running on Lua 5.1, LuaJIT and the VM, and over the corpus
-  (`corpus -emmylua`).
+  (`corpus -emmylua`). `moonc` fails before writing anything when a stub
+  would go where compiled code goes (`--emmylua-stubs` the directory of
+  `-t`, by any name, or `-o` a stub).
 - `moon` and the `runtime` package: MoonScript on gopher-lua, with the
   upstream Lua modules (`moonscript`, `moonscript.base`, `moonscript.errors`,
   `moonscript.util`, `moon`, ...), the `.moon` loader, line tables and

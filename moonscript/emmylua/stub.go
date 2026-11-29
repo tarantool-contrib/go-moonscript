@@ -164,6 +164,25 @@ func params(fn *ast.Node) []param {
 	return out
 }
 
+// valueParams returns the parameters of a function value outside a class:
+// a fat arrow takes self first.
+func valueParams(fn *ast.Node) []param {
+	ps := params(fn)
+	if fn.At(4) == "fat" {
+		ps = append([]param{{name: "self"}}, ps...)
+	}
+	return ps
+}
+
+// valueSelf is the generated @param of the self of a function value
+// outside a class: a fat arrow's, of no known type.
+func valueSelf(fn *ast.Node) []docLine {
+	if fn.At(4) == "fat" {
+		return []docLine{selfParam("any")}
+	}
+	return nil
+}
+
 func paramList(ps []param) string {
 	names := make([]string, len(ps))
 	for i, p := range ps {
@@ -173,10 +192,15 @@ func paramList(ps []param) string {
 }
 
 // returns counts the values a function returns: the most of its return
-// statements and of its implicit return, 0 when it returns nothing.
-func returns(fn *ast.Node) int {
+// statements and of its implicit return (0 when it returns nothing), and
+// whether one of them ends in a call or ..., which returns a number of
+// values more that is not known.
+func returns(fn *ast.Node) (n int, more bool) {
 	body := asNode(fn.At(5))
-	n := 0
+	add := func(k int, m bool) {
+		n = max(n, k)
+		more = more || m
+	}
 	var walk func(v any)
 	walk = func(v any) {
 		s, ok := v.(*ast.Node)
@@ -187,14 +211,8 @@ func returns(fn *ast.Node) int {
 		case "fndef", "class":
 			return
 		case "return":
-			switch e := s.At(2).(type) {
-			case string:
-			case *ast.Node:
-				if e.Kind() == "explist" {
-					n = max(n, e.Len()-1)
-				} else {
-					n = max(n, 1)
-				}
+			if e, ok := s.At(2).(*ast.Node); ok {
+				add(results(e))
 			}
 			return
 		}
@@ -203,65 +221,114 @@ func returns(fn *ast.Node) int {
 		}
 	}
 	if body == nil {
-		return 0
+		return 0, false
 	}
 	for _, s := range body.Items {
 		walk(s)
 	}
-	if last := asNode(body.Last()); last != nil && last.Kind() == "explist" {
-		// a, b as the last statement
-		n = max(n, last.Len()-1)
-	} else if body.Len() > 0 && implicitValue(body.Last()) {
-		n = max(n, 1)
+	if body.Len() > 0 {
+		if k, m, ok := tail(body.Last()); ok {
+			add(k, m)
+		}
 	}
-	return n
+	return n, more
+}
+
+// results counts the values of an expression or of an explist, and tells
+// whether the last one is a call or ..., which gives a number of values
+// that is not known (none counted for it).
+func results(e any) (n int, more bool) {
+	if l := asNode(e); l != nil && l.Kind() == "explist" {
+		n = l.Len() - 1
+		if n > 0 && multiValued(l.Last()) {
+			return n - 1, true
+		}
+		return n, false
+	}
+	if multiValued(e) {
+		return 0, true
+	}
+	return 1, false
+}
+
+// multiValued reports whether an expression gives all its values to the
+// list it ends: a call (not in parentheses) or ....
+func multiValued(e any) bool {
+	if s, ok := e.(string); ok {
+		return s == "..."
+	}
+	n := asNode(e)
+	if n == nil || n.Kind() != "chain" {
+		return false
+	}
+	last := asNode(n.Last())
+	return last != nil && last.Kind() == "call"
 }
 
 // implicitValue reports whether the last statement of a body returns a
 // value implicitly.
 func implicitValue(v any) bool {
-	if _, ok := v.(string); ok {
-		// @ and @@
-		return true
+	_, _, ok := tail(v)
+	return ok
+}
+
+// tail counts the values the last statement of a body returns implicitly
+// as results does; ok is false when it returns none.
+func tail(v any) (n int, more, ok bool) {
+	if s, isStr := v.(string); isStr {
+		// @, @@ and ...
+		n, more = results(s)
+		return n, more, true
 	}
-	s, ok := v.(*ast.Node)
-	if !ok || s == nil {
-		return false
+	s, isNode := v.(*ast.Node)
+	if !isNode || s == nil {
+		return 0, false, false
+	}
+	branch := func(b *ast.Node) {
+		if b == nil || b.Len() == 0 {
+			return
+		}
+		if k, m, o := tail(b.Last()); o {
+			n, more, ok = max(n, k), more || m, true
+		}
 	}
 	switch s.Kind() {
 	case "if", "unless":
 		for _, it := range s.Rest(3) {
 			b := asNode(it)
-			if b == nil {
-				continue
-			}
-			if b.Kind() == "elseif" || b.Kind() == "else" {
+			if b != nil && (b.Kind() == "elseif" || b.Kind() == "else") {
 				b = asNode(b.Last())
 			}
-			if b != nil && b.Len() > 0 && implicitValue(b.Last()) {
-				return true
-			}
+			branch(b)
 		}
-		return false
+		return n, more, ok
 	case "switch":
 		for _, it := range asNode(s.At(3)).Items {
 			if c := asNode(it); c != nil {
-				if body := asNode(c.Last()); body != nil && body.Len() > 0 && implicitValue(body.Last()) {
-					return true
-				}
+				branch(asNode(c.Last()))
 			}
 		}
-		return false
+		return n, more, ok
 	case "do":
-		body := asNode(s.At(2))
-		return body != nil && body.Len() > 0 && implicitValue(body.Last())
+		branch(asNode(s.At(2)))
+		return n, more, ok
 	case "with", "class":
-		return true
+		return 1, false, true
 	case "decorated":
 		dec := asNode(s.At(3))
-		return dec != nil && (dec.Kind() == "if" || dec.Kind() == "unless") && implicitValue(s.At(2))
+		if dec != nil && (dec.Kind() == "if" || dec.Kind() == "unless") {
+			return tail(s.At(2))
+		}
+		return 0, false, false
+	case "explist":
+		n, more = results(s)
+		return n, more, true
 	}
-	return isExpression(s)
+	if isExpression(s) {
+		n, more = results(s)
+		return n, more, true
+	}
+	return 0, false, false
 }
 
 // funcDoc writes the annotations of a function: the written ones as they
@@ -299,8 +366,12 @@ func (w *writer) generated(doc *block, fn *ast.Node, pre []docLine, rets bool) {
 		w.line("---@param " + p.name + opt + " any")
 	}
 	if rets && !doc.has("return") {
-		for range returns(fn) {
+		n, more := returns(fn)
+		for range n {
 			w.line("---@return any")
+		}
+		if more {
+			w.line("---@return any ...")
 		}
 	}
 }
@@ -323,7 +394,7 @@ func (m *module) stub(opts Options) string {
 	w.line("---@meta")
 	for _, name := range m.globals {
 		w.locals[name] = true
-		if v := m.gvals[name]; v.kind == itemClass && !v.cls.global {
+		if v := m.gvals[name].val; v.kind == itemClass && !v.cls.global {
 			v.cls.global = true
 			v.cls.clocal = name
 		}
@@ -338,7 +409,7 @@ func (m *module) stub(opts Options) string {
 		w.class(c)
 	}
 	for _, name := range m.globals {
-		w.global(name, m.gvals[name])
+		w.global(name, m.gvals[name].val)
 	}
 	var ret string
 	if m.ret != nil {
@@ -452,11 +523,14 @@ func (w *writer) classDocs(c *class, annotate bool) (instance, object []string) 
 				fieldLine(f, opt)
 			}
 		}
-		if !annotate {
-			for _, f := range c.methods {
-				if f.fn == nil && !written(f.key) {
-					fieldLine(f, "")
-				}
+		for _, f := range c.methods {
+			switch {
+			case written(f.key):
+			case f.shadowed:
+				// a field of the instances may hide the method
+				w.line("---@field " + fieldName(f.key) + " any")
+			case f.fn == nil && !annotate:
+				fieldLine(f, "")
 			}
 		}
 		if !written("__class") {
@@ -532,7 +606,7 @@ func (w *writer) class(c *class) {
 	w.lines(instance)
 	w.line("local " + c.local + " = {}")
 	for _, f := range c.methods {
-		if f.fn == nil {
+		if f.fn == nil || f.shadowed {
 			continue
 		}
 		w.blank()
@@ -637,8 +711,12 @@ func funcType(fn *ast.Node, doc *block, self string) string {
 			}
 		}
 	} else {
-		for range returns(fn) {
+		n, more := returns(fn)
+		for range n {
 			rets = append(rets, "any")
+		}
+		if more {
+			rets = append(rets, "any...")
 		}
 	}
 	t := "fun(" + strings.Join(ps, ", ") + ")"
@@ -681,8 +759,8 @@ func (w *writer) global(name string, v *item) {
 		v.local = v.cls.clocal
 	case itemFunc:
 		w.blank()
-		w.funcDoc(v.doc, v.fn, nil)
-		w.line("function " + name + "(" + paramList(params(v.fn)) + ") end")
+		w.funcDoc(v.doc, v.fn, valueSelf(v.fn))
+		w.line("function " + name + "(" + paramList(valueParams(v.fn)) + ") end")
 		v.local = name
 	case itemTable:
 		w.blank()
@@ -739,11 +817,11 @@ func (w *writer) fields(prefix string, t *item, depth int) {
 			w.line(target + " = " + v.cls.clocal)
 		case v.kind == itemFunc:
 			w.blank()
-			w.funcDoc(doc, v.fn, nil)
+			w.funcDoc(doc, v.fn, valueSelf(v.fn))
 			if funcName(target) {
-				w.line("function " + target + "(" + paramList(params(v.fn)) + ") end")
+				w.line("function " + target + "(" + paramList(valueParams(v.fn)) + ") end")
 			} else {
-				w.line(target + " = function(" + paramList(params(v.fn)) + ") end")
+				w.line(target + " = function(" + paramList(valueParams(v.fn)) + ") end")
 			}
 			v.local = target
 		case v.kind == itemTable && depth < maxDepth:
@@ -777,8 +855,8 @@ func (w *writer) ret(v *item, module string) string {
 	w.blank()
 	switch v.kind {
 	case itemFunc:
-		w.funcDoc(v.doc, v.fn, nil)
-		w.line("local function " + name + "(" + paramList(params(v.fn)) + ") end")
+		w.funcDoc(v.doc, v.fn, valueSelf(v.fn))
+		w.line("local function " + name + "(" + paramList(valueParams(v.fn)) + ") end")
 	case itemTable:
 		if t := typeName(module); module != "" && !w.m.types[t] {
 			w.withClass(v.doc, "---@class "+t, nil)

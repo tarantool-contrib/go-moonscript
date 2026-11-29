@@ -29,6 +29,9 @@ cool = nil
 Another = nil
 
 ---@type any
+Yeah = nil
+
+---@type any
 What = nil
 
 ---@type any
@@ -38,6 +41,9 @@ function y() end
 
 ---@type any
 z = nil
+
+---@type any
+j = nil
 
 ---@type any
 k = nil

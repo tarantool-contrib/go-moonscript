@@ -1,8 +1,8 @@
 ---@meta
 
 ---@class Entry
----@field key any
----@field value any
+---@field key? any
+---@field value? any
 ---@field __class Entry.Class
 local Entry = {}
 

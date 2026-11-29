@@ -63,7 +63,10 @@ type member struct {
 	key      string
 	fn       *ast.Node // fndef, nil for a value
 	doc      *block
-	optional bool // instance fields assigned outside new
+	optional bool // instance fields not assigned on every path of new
+	// a method an instance field of the same name may hide: declared a
+	// field of any type
+	shadowed bool
 }
 
 // class is a class declaration.
@@ -97,12 +100,36 @@ type module struct {
 	classes []*class
 	types   map[string]bool // instance type names taken
 
-	name    string           // the module's name, "" when unknown
-	syms    map[string]*item // top-level locals
-	globals []string         // exported names, in order
-	gvals   map[string]*item
+	name    string   // the module's name, "" when unknown
+	sc      *scope   // the scope of the statements read
+	with    *item    // the subject of the with block read, nil outside one
+	globals []string // exported names, in order
+	gvals   map[string]*binding
 	ret     *item // the value the file returns, nil for none
 }
+
+// binding is a variable: a local of a scope or an exported global.
+type binding struct{ val *item }
+
+// scope is a block's locals, in the scope of its parent's.
+type scope struct {
+	names  map[string]*binding
+	parent *scope
+}
+
+func newScope(parent *scope) *scope { return &scope{names: map[string]*binding{}, parent: parent} }
+
+func (s *scope) lookup(name string) *binding {
+	for ; s != nil; s = s.parent {
+		if b, ok := s.names[name]; ok {
+			return b
+		}
+	}
+	return nil
+}
+
+// declare makes name a new local of s (local x, a loop variable).
+func (s *scope) declare(name string, v *item) { s.names[name] = &binding{val: v} }
 
 // newModule reads the module of tree; name is its name ("" unknown),
 // which an anonymous class the module returns is named after.
@@ -110,7 +137,7 @@ func newModule(src *source, tree *ast.Node, name string) *module {
 	docs, free := bind(src, tree)
 	m := &module{
 		src: src, docs: docs, free: free, used: map[*block]bool{},
-		types: map[string]bool{}, syms: map[string]*item{}, gvals: map[string]*item{},
+		types: map[string]bool{}, sc: newScope(nil), gvals: map[string]*binding{},
 		name: name,
 	}
 	m.statements(tree)
@@ -143,12 +170,85 @@ func (e *exportMode) exported(name string) bool {
 	return false
 }
 
-func (m *module) statements(tree *ast.Node) {
-	m.block(tree.Items, &exportMode{names: map[string]bool{}}, true)
+func (e *exportMode) clone() *exportMode {
+	return &exportMode{names: maps.Clone(e.names), all: e.all}
 }
 
-// block reads the statements of the file (root) or of a do block in it,
-// whose exports are the module's too.
+// lookup is the value of the variable name: a local of the scope read, an
+// exported global; nil for none.
+func (m *module) lookup(name string) *item {
+	if b := m.sc.lookup(name); b != nil {
+		return b.val
+	}
+	if b := m.gvals[name]; b != nil {
+		return b.val
+	}
+	return nil
+}
+
+// write assigns name, as MoonScript does: the local of that name in scope,
+// else the exported global, else a new local of the block.
+func (m *module) write(name string, v *item, exp *exportMode) {
+	if b := m.sc.lookup(name); b != nil {
+		b.val = v
+		return
+	}
+	if exp.exported(name) {
+		m.setGlobal(name, v)
+		return
+	}
+	m.sc.declare(name, v)
+}
+
+func (m *module) setGlobal(name string, v *item) {
+	b := m.gvals[name]
+	if b == nil {
+		b = &binding{}
+		m.gvals[name] = b
+		m.globals = append(m.globals, name)
+	}
+	b.val = v
+}
+
+func (m *module) statements(tree *ast.Node) {
+	m.block(tree.Items, &exportMode{names: map[string]bool{}}, true)
+	// a return in a branch or a loop: the file's value is any of them
+	for _, s := range tree.Items {
+		if n := asNode(s); n != nil && n.Kind() != "return" && hasReturn(n) {
+			m.ret = &item{}
+			break
+		}
+	}
+}
+
+// hasReturn reports whether a statement holds a return, outside the
+// functions and classes in it.
+func hasReturn(n *ast.Node) bool {
+	switch n.Kind() {
+	case "return":
+		return true
+	case "fndef", "class":
+		return false
+	}
+	for _, it := range n.Items {
+		if c := asNode(it); c != nil && hasReturn(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// inScope reads statements in a new scope of the one read (a do or a with
+// block), whose exports are its own too.
+func (m *module) inScope(stms []any, exp *exportMode) {
+	outer := m.sc
+	m.sc = newScope(outer)
+	m.block(stms, exp.clone(), false)
+	m.sc = outer
+}
+
+// block reads the statements of the file (root) or of a block that runs
+// once, in order, in the scope read.
 func (m *module) block(stms []any, exp *exportMode, root bool) {
 	for i, s := range stms {
 		stm, ok := s.(*ast.Node)
@@ -157,16 +257,22 @@ func (m *module) block(stms []any, exp *exportMode, root bool) {
 		}
 		last := root && i == len(stms)-1
 		doc := m.doc(stm)
+		m.exprBlocks(stm, exp)
 		switch stm.Kind() {
-		case "do":
-			// its locals are its own
-			syms := m.syms
-			m.syms = maps.Clone(syms)
-			inner := &exportMode{names: maps.Clone(exp.names), all: exp.all}
-			if body := asNode(stm.At(2)); body != nil {
-				m.block(body.Items, inner, false)
+		case "update":
+			// x += 1: a value of no known type
+			if name, ok := refName(stm.At(2)); ok {
+				m.write(name, &item{}, exp)
+			} else if tbl, key, ok := m.fieldTarget(stm.At(2), m.sc); ok {
+				tbl.setField(key, &item{}, nil)
 			}
-			m.syms = syms
+		case "do":
+			if body := asNode(stm.At(2)); body != nil {
+				m.inScope(body.Items, exp)
+			}
+			if last && implicitValue(stm) {
+				m.ret = &item{}
+			}
 		case "class":
 			anon := ""
 			if last && stm.At(2) == false {
@@ -177,10 +283,7 @@ func (m *module) block(stms []any, exp *exportMode, root bool) {
 				break
 			}
 			if _, ok := stm.At(2).(string); ok {
-				m.syms[c.name] = &item{kind: itemClass, cls: c}
-			}
-			if exp.exported(c.name) {
-				m.setGlobal(c.name, &item{kind: itemClass, cls: c})
+				m.write(c.name, &item{kind: itemClass, cls: c}, exp)
 			}
 			if last {
 				m.ret = &item{kind: itemClass, cls: c}
@@ -190,7 +293,14 @@ func (m *module) block(stms []any, exp *exportMode, root bool) {
 		case "export":
 			m.export(stm, doc, exp)
 		case "import":
-			m.importStm(stm)
+			m.importStm(stm, exp)
+		case "declare_with_shadows":
+			// local x: a new local from here on
+			for _, name := range asNode(stm.At(2)).Items {
+				if s, ok := name.(string); ok {
+					m.sc.declare(s, &item{})
+				}
+			}
 		case "return":
 			if e := stm.At(2); e != nil && e != "" {
 				if en, ok := e.(*ast.Node); ok && en.Kind() == "explist" {
@@ -199,8 +309,15 @@ func (m *module) block(stms []any, exp *exportMode, root bool) {
 				m.ret = m.returned(e, doc)
 			}
 		case "with":
+			v := m.withStm(stm, doc, exp)
 			if last {
-				m.ret = m.withValue(stm, doc)
+				m.ret = v
+			}
+		case "if", "unless", "switch", "decorated", "while", "for", "foreach":
+			// what a branch or a loop assigns may be assigned or not
+			m.maybe(stm, m.sc, exp)
+			if last && implicitValue(stm) {
+				m.ret = &item{}
 			}
 		default:
 			if last && isExpression(stm) {
@@ -208,6 +325,379 @@ func (m *module) block(stms []any, exp *exportMode, root bool) {
 			}
 		}
 	}
+}
+
+// withStm reads a with statement and returns its subject: the value of x
+// in `with x` or `with x = value` (x a local of the block unless it is
+// declared), whose `.name = value` assignments in the block are fields of
+// it.
+func (m *module) withStm(stm *ast.Node, doc *block, exp *exportMode) *item {
+	outer, outerWith := m.sc, m.with
+	m.sc = newScope(outer)
+	inner := exp.clone()
+	subject := stm.At(2)
+	var v *item
+	if a, ok := subject.(*ast.Node); ok && a.Kind() == "assign" {
+		m.assign(a, doc, inner)
+		names, values := asNode(a.At(2)), asNode(a.At(3))
+		v = &item{}
+		if names.Len() == 1 && values.Len() == 1 {
+			if name, ok := refName(names.At(1)); ok {
+				if l := m.lookup(name); l != nil {
+					v = l
+				}
+			}
+		}
+	} else {
+		v = m.value(subject, doc)
+	}
+	if body := asNode(stm.At(3)); body != nil {
+		m.with = v
+		m.block(body.Items, inner, false)
+	}
+	m.sc, m.with = outer, outerWith
+	return v
+}
+
+// exprBlocks reads the blocks in the expressions of a statement read in
+// order (x = if c then y = 1 ...), which may run or not.
+func (m *module) exprBlocks(stm *ast.Node, exp *exportMode) {
+	var exprs []any
+	switch stm.Kind() {
+	case "assign":
+		exprs = asNode(stm.At(3)).Items
+	case "export":
+		if values := asNode(stm.At(3)); values != nil {
+			exprs = values.Items
+		}
+	case "return", "update":
+		exprs = []any{stm.Rest(2)}
+	case "with":
+		if a := asNode(stm.At(2)); a != nil && a.Kind() == "assign" {
+			exprs = asNode(a.At(3)).Items
+		} else {
+			exprs = []any{stm.At(2)}
+		}
+	case "do", "class", "import", "declare_with_shadows", "declare_glob",
+		"if", "unless", "switch", "decorated", "while", "for", "foreach":
+		// read as statements, or no expression
+	default:
+		exprs = []any{stm}
+	}
+	for _, e := range exprs {
+		switch v := e.(type) {
+		case []any:
+			for _, x := range v {
+				m.maybeExpr(x, exp)
+			}
+		default:
+			m.maybeExpr(v, exp)
+		}
+	}
+}
+
+// maybeExpr reads the blocks of an expression (not a class: its body is
+// its own).
+func (m *module) maybeExpr(v any, exp *exportMode) {
+	if n := asNode(v); n != nil && n.Kind() != "class" {
+		m.maybe(n, m.sc, exp)
+	}
+}
+
+// maybe reads a statement that may run or not, or more than once (a
+// branch, a loop, the statement of a decorated one), or an expression
+// that holds such blocks, in scope sc: what it may assign, of the
+// variables and the tables of the module, is of no known type. The blocks
+// in it have scopes of their own, so that their locals (local x, loop
+// variables, the names they assign first) hide the outer ones, and export
+// modes of their own; a local of theirs that is another variable (a = M)
+// or a with block's subject is that table, whose fields an assignment
+// through it may set.
+func (m *module) maybe(v any, sc *scope, exp *exportMode) {
+	n := asNode(v)
+	if n == nil {
+		return
+	}
+	list := func(b *ast.Node, vars ...string) {
+		inner := newScope(sc)
+		for _, name := range vars {
+			inner.declare(name, &item{})
+		}
+		e := exp.clone()
+		if b != nil {
+			for _, s := range b.Items {
+				m.maybe(s, inner, e)
+			}
+		}
+	}
+	switch n.Kind() {
+	case "fndef":
+		return
+	case "class":
+		if name, ok := n.At(2).(string); ok {
+			m.maybeWrite(name, nil, sc, exp)
+		}
+		return
+	case "declare_with_shadows":
+		for _, name := range asNode(n.At(2)).Items {
+			if s, ok := name.(string); ok {
+				sc.declare(s, &item{})
+			}
+		}
+		return
+	case "assign":
+		for _, v := range asNode(n.At(3)).Items {
+			m.maybe(v, sc, exp)
+		}
+		names, values := asNode(n.At(2)), asNode(n.At(3))
+		for i, t := range names.Items {
+			var v any
+			if names.Len() == values.Len() {
+				v = values.At(i + 1)
+			}
+			m.maybeTarget(t, v, sc, exp)
+		}
+		return
+	case "import":
+		for _, name := range importNames(n) {
+			m.maybeWrite(name, nil, sc, exp)
+		}
+		return
+	case "update":
+		m.maybeTarget(n.At(2), nil, sc, exp)
+		m.maybe(n.At(4), sc, exp)
+		return
+	case "export":
+		switch k := n.At(2).(type) {
+		case string:
+			switch k {
+			case "*", "^":
+				exp.all = k
+			case "class":
+				if c := asNode(n.At(3)); c != nil {
+					if name, ok := c.At(2).(string); ok {
+						m.setGlobal(name, &item{})
+					}
+				}
+			}
+		case *ast.Node:
+			for _, name := range k.Items {
+				if s, ok := name.(string); ok {
+					exp.names[s] = true
+					if n.At(3) != nil {
+						m.setGlobal(s, &item{})
+					}
+				}
+			}
+		}
+		if values := asNode(n.At(3)); values != nil {
+			for _, v := range values.Items {
+				m.maybe(v, sc, exp)
+			}
+		}
+		return
+	case "if", "unless":
+		m.maybe(n.At(2), sc, exp)
+		for _, it := range n.Rest(3) {
+			b := asNode(it)
+			switch {
+			case b == nil:
+			case b.Kind() == "elseif":
+				m.maybe(b.At(2), sc, exp)
+				list(asNode(b.At(3)))
+			case b.Kind() == "else":
+				list(asNode(b.At(2)))
+			default:
+				list(b)
+			}
+		}
+		return
+	case "while":
+		m.maybe(n.At(2), sc, exp)
+		list(asNode(n.At(3)))
+		return
+	case "for":
+		m.maybe(n.At(3), sc, exp)
+		name, _ := n.At(2).(string)
+		list(asNode(n.At(4)), name)
+		return
+	case "foreach":
+		m.maybe(n.At(3), sc, exp)
+		var vars []string
+		for _, it := range asNode(n.At(2)).Items {
+			if s, ok := it.(string); ok {
+				vars = append(vars, s)
+			}
+		}
+		list(asNode(n.At(4)), vars...)
+		return
+	case "switch":
+		m.maybe(n.At(2), sc, exp)
+		for _, it := range asNode(n.At(3)).Items {
+			c := asNode(it)
+			switch {
+			case c == nil:
+			case c.Kind() == "case":
+				m.maybe(c.At(2), sc, exp)
+				list(asNode(c.At(3)))
+			case c.Kind() == "else":
+				list(asNode(c.At(2)))
+			}
+		}
+		return
+	case "with":
+		// with x = v declares x in the block, unless declared
+		inner := newScope(sc)
+		subject := n.At(2)
+		if a := asNode(subject); a != nil && a.Kind() == "assign" {
+			m.maybe(a, inner, exp)
+			if names := asNode(a.At(2)); names.Len() == 1 {
+				subject = names.At(1)
+			}
+		} else {
+			m.maybe(subject, sc, exp)
+		}
+		outer := m.with
+		m.with = m.aliasValue(subject, inner)
+		e := exp.clone()
+		if b := asNode(n.At(3)); b != nil {
+			for _, s := range b.Items {
+				m.maybe(s, inner, e)
+			}
+		}
+		m.with = outer
+		return
+	case "do":
+		list(asNode(n.At(2)))
+		return
+	case "decorated":
+		m.maybe(n.At(3), sc, exp)
+		list(ast.New(n.At(2)))
+		return
+	}
+	for _, it := range n.Items {
+		m.maybe(it, sc, exp)
+	}
+}
+
+// maybeTarget: an assignment of the target t (a name, a field, a
+// destructuring pattern) that may run, of the value v (nil unknown), in
+// scope sc.
+func (m *module) maybeTarget(t any, v any, sc *scope, exp *exportMode) {
+	if name, ok := refName(t); ok {
+		m.maybeWrite(name, v, sc, exp)
+		return
+	}
+	if p := asNode(t); p != nil && p.Kind() == "table" {
+		for _, sub := range patternTargets(p) {
+			m.maybeTarget(sub, nil, sc, exp)
+		}
+		return
+	}
+	if tbl, key, ok := m.fieldTarget(t, sc); ok {
+		tbl.setField(key, &item{}, nil)
+	}
+}
+
+// maybeWrite: an assignment of name that may run, of the value v (nil
+// unknown), in scope sc. A new local of the block that is another
+// variable is its value: the fields assigned through it are that table's.
+func (m *module) maybeWrite(name string, v any, sc *scope, exp *exportMode) {
+	switch b := sc.lookup(name); {
+	case b != nil:
+		b.val = &item{}
+	case exp.exported(name):
+		m.setGlobal(name, &item{})
+	default:
+		sc.declare(name, m.aliasValue(v, sc))
+	}
+}
+
+// aliasValue is the value of v when it is a variable or a field of one
+// (read in scope sc), else of no known type.
+func (m *module) aliasValue(v any, sc *scope) *item {
+	n := asNode(v)
+	if n == nil {
+		return &item{}
+	}
+	switch n.Kind() {
+	case "ref", "chain", "parens":
+		outer := m.sc
+		m.sc = sc
+		defer func() { m.sc = outer }()
+		return m.value(n, nil)
+	}
+	return &item{}
+}
+
+// patternTargets returns the targets a destructuring pattern assigns: the
+// names, fields and patterns in its values.
+func patternTargets(p *ast.Node) []any {
+	var out []any
+	items := asNode(p.At(2))
+	if items == nil {
+		return nil
+	}
+	for _, it := range items.Items {
+		tp := asNode(it)
+		if tp == nil {
+			continue
+		}
+		out = append(out, tp.Last())
+	}
+	return out
+}
+
+// fieldTarget returns the table of the module and the key an assignment
+// target M.name or M["name"] sets, M a variable of scope sc; .name in a
+// with block is a field of its subject.
+func (m *module) fieldTarget(t any, sc *scope) (*item, string, bool) {
+	c := asNode(t)
+	if c == nil || c.Kind() != "chain" {
+		return nil, "", false
+	}
+	var tbl *item
+	switch c.Len() {
+	case 2:
+		// .name in with
+		tbl = m.with
+	case 3:
+		base, ok := refName(c.At(2))
+		if !ok {
+			return nil, "", false
+		}
+		if b := sc.lookup(base); b != nil {
+			tbl = b.val
+		} else if b := m.gvals[base]; b != nil {
+			tbl = b.val
+		}
+	default:
+		return nil, "", false
+	}
+	if tbl == nil || tbl.kind != itemTable {
+		return nil, "", false
+	}
+	if key, ok := indexKey(c.Last()); ok {
+		return tbl, key, true
+	}
+	return nil, "", false
+}
+
+// indexKey is the key of an index of a chain: .name, or ["name"] with a
+// string without interpolation.
+func indexKey(v any) (string, bool) {
+	d := asNode(v)
+	if d == nil {
+		return "", false
+	}
+	switch d.Kind() {
+	case "dot":
+		key, ok := d.At(2).(string)
+		return key, ok
+	case "index":
+		return stringValue(d.At(2))
+	}
+	return "", false
 }
 
 // returned is the item of the value the file returns, nil for nil. An
@@ -235,62 +725,6 @@ func isExpression(stm *ast.Node) bool {
 	return false
 }
 
-// withValue is the value of `with x` as the last statement: x.
-func (m *module) withValue(stm *ast.Node, doc *block) *item {
-	subject := stm.At(2)
-	if a, ok := subject.(*ast.Node); ok && a.Kind() == "assign" {
-		names, values := asNode(a.At(2)), asNode(a.At(3))
-		if names.Len() == 1 && values.Len() == 1 {
-			v := m.value(values.At(1), doc)
-			if name, ok := refName(names.At(1)); ok {
-				m.syms[name] = v
-			}
-			m.withFields(v, stm)
-			return v
-		}
-		return &item{}
-	}
-	v := m.value(subject, doc)
-	m.withFields(v, stm)
-	return v
-}
-
-// withFields records the `.name = value` assignments of a with block on
-// the table it is about.
-func (m *module) withFields(v *item, stm *ast.Node) {
-	if v.kind != itemTable {
-		return
-	}
-	body, _ := stm.At(3).(*ast.Node)
-	if body == nil {
-		return
-	}
-	for _, s := range body.Items {
-		a, ok := s.(*ast.Node)
-		if !ok || a.Kind() != "assign" {
-			continue
-		}
-		names, values := asNode(a.At(2)), asNode(a.At(3))
-		for i, t := range names.Items {
-			c, ok := t.(*ast.Node)
-			if !ok || c.Kind() != "chain" || c.Len() != 2 {
-				continue
-			}
-			if d, ok := c.At(2).(*ast.Node); ok && d.Kind() == "dot" {
-				key, _ := d.At(2).(string)
-				var val *item
-				doc := m.doc(a)
-				if i < values.Len() {
-					val = m.value(values.At(i+1), doc)
-				} else {
-					val = &item{}
-				}
-				v.setField(key, val, doc)
-			}
-		}
-	}
-}
-
 func asNode(v any) *ast.Node { n, _ := v.(*ast.Node); return n }
 
 func refName(v any) (string, bool) {
@@ -302,15 +736,16 @@ func refName(v any) (string, bool) {
 	return s, ok
 }
 
-func (m *module) setGlobal(name string, v *item) {
-	if _, ok := m.gvals[name]; !ok {
-		m.globals = append(m.globals, name)
-	}
-	m.gvals[name] = v
-}
-
 func (m *module) assign(stm *ast.Node, doc *block, exp *exportMode) {
 	names, values := asNode(stm.At(2)), asNode(stm.At(3))
+	// the values first: a, b = b, a reads both before it writes either
+	type write struct {
+		name string // a name, or
+		tbl  *item  // the table of a field
+		key  string
+		val  *item
+	}
+	var writes []write
 	for i, t := range names.Items {
 		var v any
 		if i < values.Len() {
@@ -335,35 +770,63 @@ func (m *module) assign(stm *ast.Node, doc *block, exp *exportMode) {
 					val = &item{}
 				}
 			}
-			m.syms[name] = val
-			if exp.exported(name) {
-				m.setGlobal(name, val)
+			writes = append(writes, write{name: name, val: val})
+			continue
+		}
+		if p := asNode(t); p != nil && p.Kind() == "table" {
+			// {:a, b: M.x} = v: values of no known type
+			for _, sub := range patternTargets(p) {
+				m.destructured(sub, exp)
 			}
 			continue
 		}
 		// M.name = value on a table of the module
-		c, ok := t.(*ast.Node)
-		if !ok || c.Kind() != "chain" || c.Len() != 3 {
-			continue
-		}
-		base, ok := refName(c.At(2))
+		tbl, key, ok := m.fieldTarget(t, m.sc)
 		if !ok {
 			continue
 		}
-		tbl := m.syms[base]
-		if gv, ok := m.gvals[base]; ok && tbl == nil {
-			tbl = gv
-		}
-		d, ok := c.At(3).(*ast.Node)
-		if tbl == nil || tbl.kind != itemTable || !ok || d.Kind() != "dot" {
-			continue
-		}
-		key, _ := d.At(2).(string)
 		val := &item{}
 		if v != nil {
 			val = m.value(v, doc)
 		}
-		tbl.setField(key, val, doc)
+		writes = append(writes, write{tbl: tbl, key: key, val: val})
+	}
+	// a target written twice: which value it gets is the VM's order
+	type target struct {
+		tbl  *item
+		name string
+	}
+	count := map[target]int{}
+	for _, w := range writes {
+		count[target{w.tbl, w.name + "\x00" + w.key}]++
+	}
+	for _, w := range writes {
+		if count[target{w.tbl, w.name + "\x00" + w.key}] > 1 {
+			w.val = &item{}
+		}
+		if w.tbl != nil {
+			w.tbl.setField(w.key, w.val, doc)
+			continue
+		}
+		m.write(w.name, w.val, exp)
+	}
+}
+
+// destructured assigns the target t of a destructuring pattern a value of
+// no known type.
+func (m *module) destructured(t any, exp *exportMode) {
+	if name, ok := refName(t); ok {
+		m.write(name, &item{}, exp)
+		return
+	}
+	if p := asNode(t); p != nil && p.Kind() == "table" {
+		for _, sub := range patternTargets(p) {
+			m.destructured(sub, exp)
+		}
+		return
+	}
+	if tbl, key, ok := m.fieldTarget(t, m.sc); ok {
+		tbl.setField(key, &item{}, nil)
 	}
 }
 
@@ -405,17 +868,15 @@ func (m *module) export(stm *ast.Node, doc *block, exp *exportMode) {
 			} else {
 				val = &item{}
 			}
-			m.syms[name] = val
 			m.setGlobal(name, val)
 		}
 	}
 }
 
-// importStm: import a, b from x reads fields of x.
-func (m *module) importStm(stm *ast.Node) {
-	names := asNode(stm.At(2))
-	src := m.value(stm.At(3), nil)
-	for _, n := range names.Items {
+// importNames returns the names an import statement assigns.
+func importNames(stm *ast.Node) []string {
+	var out []string
+	for _, n := range asNode(stm.At(2)).Items {
 		var name string
 		switch t := n.(type) {
 		case string:
@@ -423,10 +884,18 @@ func (m *module) importStm(stm *ast.Node) {
 		case *ast.Node:
 			name, _ = t.At(2).(string) // \name
 		}
-		if name == "" {
-			continue
+		if name != "" {
+			out = append(out, name)
 		}
-		m.syms[name] = m.fieldOf(src, name)
+	}
+	return out
+}
+
+// importStm: import a, b from x reads fields of x.
+func (m *module) importStm(stm *ast.Node, exp *exportMode) {
+	src := m.value(stm.At(3), nil)
+	for _, name := range importNames(stm) {
+		m.write(name, m.fieldOf(src, name), exp)
 	}
 }
 
@@ -475,11 +944,8 @@ func (m *module) value(v any, doc *block) *item {
 		return t
 	case "ref":
 		name, _ := n.At(2).(string)
-		if s, ok := m.syms[name]; ok {
-			return s
-		}
-		if g, ok := m.gvals[name]; ok {
-			return g
+		if v := m.lookup(name); v != nil {
+			return v
 		}
 	case "parens":
 		return m.value(n.At(2), doc)
@@ -493,7 +959,7 @@ func (m *module) value(v any, doc *block) *item {
 func (m *module) chainValue(n *ast.Node) *item {
 	var cur *item
 	i := 3
-	if name, ok := refName(n.At(2)); ok && name == "require" && m.syms["require"] == nil {
+	if name, ok := refName(n.At(2)); ok && name == "require" && m.lookup("require") == nil {
 		call := asNode(n.At(3))
 		if call == nil || call.Kind() != "call" {
 			return &item{}
@@ -512,11 +978,10 @@ func (m *module) chainValue(n *ast.Node) *item {
 		cur = m.value(n.At(2), nil)
 	}
 	for ; i <= n.Len(); i++ {
-		d := asNode(n.At(i))
-		if d == nil || d.Kind() != "dot" {
+		key, ok := indexKey(n.At(i))
+		if !ok {
 			return &item{}
 		}
-		key, _ := d.At(2).(string)
 		cur = m.fieldOf(cur, key)
 	}
 	return cur
@@ -591,7 +1056,7 @@ func (m *module) addClass(n *ast.Node, doc *block, assigned string) *class {
 	switch p := n.At(3).(type) {
 	case *ast.Node:
 		if name, ok := refName(p); ok {
-			if s, ok := m.syms[name]; ok && s.kind == itemClass {
+			if s := m.lookup(name); s != nil && s.kind == itemClass {
 				c.parent = s.cls
 			} else {
 				c.extern = name
@@ -699,69 +1164,230 @@ func addMember(list *[]*member, mem *member) {
 }
 
 // instanceFields collects the fields assigned to @name: in new (and its
-// @name arguments), and, optional, in the other methods.
+// @name arguments) and in the other methods. A field is optional unless an
+// instance always has it once new returns: new's body assigns it a value
+// that is not nil, by a statement of its own before any statement that
+// may return, and nothing assigns it one that may be nil after. A field of
+// the name of a method hides it: the method is declared a field of any
+// type.
 func (m *module) instanceFields(c *class) {
 	// the machinery's names are declared apart
-	seen := map[string]bool{"__class": true, "__index": true}
+	skip := map[string]bool{"__class": true, "__index": true}
+	methods := map[string]*member{}
 	for _, mm := range c.methods {
-		seen[mm.key] = true
+		methods[mm.key] = mm
 	}
-	add := func(name string, doc *block, optional bool) {
-		if name == "" || seen[name] {
+	var order []string
+	docs := map[string]*block{}
+	present := map[string]bool{}
+	seen := map[string]bool{}
+	// set records an assignment of name: always (on every path of new,
+	// last so far) or not, of a value that is not nil or may be
+	set := func(name string, doc *block, always, notNil bool) {
+		if name == "" || skip[name] {
 			return
 		}
-		seen[name] = true
-		c.fields = append(c.fields, &member{key: name, doc: doc, optional: optional})
+		if !seen[name] {
+			seen[name] = true
+			order = append(order, name)
+			docs[name] = doc
+		}
+		switch {
+		case always:
+			present[name] = notNil
+		case !notNil:
+			present[name] = false
+		}
 	}
 	if c.ctor != nil {
 		for _, a := range asNode(c.ctor.fn.At(2)).Items {
-			if s := asNode(asNode(a).At(1)); s.Kind() == "self" {
+			arg := asNode(a)
+			if s := asNode(arg.At(1)); s.Kind() == "self" {
 				name, _ := s.At(2).(string)
-				add(name, nil, false)
+				// the argument, or its default
+				set(name, nil, true, arg.At(2) != nil && notNil(arg.At(2)))
 			}
 		}
-		m.selfAssigns(asNode(c.ctor.fn.At(5)), func(name string, doc *block) { add(name, doc, false) })
+		m.selfAssigns(asNode(c.ctor.fn.At(5)), set)
 	}
 	for _, mm := range c.methods {
 		if mm.fn != nil && mm.fn.At(4) == "fat" {
-			m.selfAssigns(asNode(mm.fn.At(5)), func(name string, doc *block) { add(name, doc, true) })
+			m.selfAssigns(asNode(mm.fn.At(5)), func(name string, doc *block, _, notNil bool) {
+				set(name, doc, false, notNil)
+			})
 		}
+	}
+	for _, name := range order {
+		if mm := methods[name]; mm != nil {
+			mm.shadowed = mm.fn != nil
+			continue
+		}
+		c.fields = append(c.fields, &member{key: name, doc: docs[name], optional: !present[name]})
 	}
 }
 
-// selfAssigns calls f for the @name = ... assignments of a function body,
-// outside the functions with their own self (fat arrows) and classes.
-func (m *module) selfAssigns(body *ast.Node, f func(name string, doc *block)) {
-	var walk func(v any)
-	walk = func(v any) {
+// selfAssigns calls f, in order, for the @name = value assignments of a
+// function body, outside the functions with their own self (fat arrows)
+// and classes: always for one by a statement of the body before any that
+// may return, notNil for a value that is not nil. The assignments of the
+// functions of the body come last: they may run at any time after.
+func (m *module) selfAssigns(body *ast.Node, f func(name string, doc *block, always, notNil bool)) {
+	var deferred []*ast.Node
+	var walk func(v any, always bool)
+	walk = func(v any, always bool) {
 		n, ok := v.(*ast.Node)
 		if !ok || n == nil {
 			return
 		}
 		switch n.Kind() {
 		case "fndef":
-			if n.At(4) == "fat" {
-				return
+			// a function of the body may run later, or never
+			if n.At(4) != "fat" {
+				deferred = append(deferred, n)
 			}
+			return
 		case "class":
 			return
 		case "assign":
-			for _, t := range asNode(n.At(2)).Items {
+			names, values := asNode(n.At(2)), asNode(n.At(3))
+			// the values run first
+			for _, it := range values.Items {
+				walk(it, false)
+			}
+			count := map[string]int{}
+			for _, t := range names.Items {
 				if s := asNode(t); s != nil && s.Kind() == "self" {
 					name, _ := s.At(2).(string)
-					f(name, m.doc(n))
+					count[name]++
 				}
 			}
+			for i, t := range names.Items {
+				if s := asNode(t); s != nil && s.Kind() == "self" {
+					name, _ := s.At(2).(string)
+					// the value of the name: none past the values, unknown
+					// from a call that ends them
+					var v any
+					if last := values.Len() - 1; i < last || i == last && (names.Len() == values.Len() || !multiValued(values.At(i+1))) {
+						v = values.At(i + 1)
+					}
+					// @a, @a = x, y: which one stays is the VM's order; a
+					// written @type is the author's word for the value
+					known := v != nil && (notNil(v) || m.doc(n).has("type") && !isNilRef(v))
+					f(name, m.doc(n), always && count[name] == 1, count[name] == 1 && known)
+				}
+			}
+			return
 		}
 		for _, it := range n.Items {
-			walk(it)
+			walk(it, false)
 		}
 	}
-	if body != nil {
-		for _, s := range body.Items {
-			walk(s)
+	if body == nil {
+		return
+	}
+	returned := false
+	for _, s := range body.Items {
+		n := asNode(s)
+		if n == nil {
+			continue
+		}
+		walk(n, !returned)
+		returned = returned || hasReturn(n)
+	}
+	for len(deferred) > 0 {
+		fn := deferred[0]
+		deferred = deferred[1:]
+		if b := asNode(fn.At(5)); b != nil {
+			for _, s := range b.Items {
+				walk(s, false)
+			}
 		}
 	}
+}
+
+func isNilRef(v any) bool {
+	name, ok := refName(v)
+	return ok && name == "nil"
+}
+
+// notNil reports whether an expression's value is never nil: a literal, a
+// function, a table, a comparison, not, or an operation of literal
+// operands (another one may have a metamethod that returns nil).
+func notNil(v any) bool {
+	n := asNode(v)
+	if n == nil {
+		return false
+	}
+	switch n.Kind() {
+	case "number", "string", "table", "fndef", "class", "comprehension", "tblcomprehension", "not":
+		return true
+	case "minus", "length", "bitnot":
+		return literal(n.At(2))
+	case "self":
+		return n.Len() == 1
+	case "ref":
+		name, _ := n.At(2).(string)
+		return name == "true" || name == "false"
+	case "parens":
+		return notNil(n.At(2))
+	case "exp":
+		ops := n.Rest(2)
+		compare := true
+		for i := 1; i < len(ops); i += 2 {
+			switch ops[i] {
+			case "==", "~=", "!=", "<", "<=", ">", ">=":
+			default:
+				compare = false
+			}
+		}
+		if compare {
+			// in Lua 5.1 a comparison is a boolean
+			return true
+		}
+		for i := 0; i < len(ops); i += 2 {
+			if !literal(ops[i]) {
+				return false
+			}
+		}
+		for i := 1; i < len(ops); i += 2 {
+			if ops[i] == "and" || ops[i] == "or" {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// literal reports whether an operand is a number or a string literal, or
+// an operation of such (no metamethod).
+func literal(v any) bool {
+	n := asNode(v)
+	if n == nil {
+		return false
+	}
+	switch n.Kind() {
+	case "number", "string":
+		return true
+	case "parens":
+		return literal(n.At(2))
+	case "minus":
+		return literal(n.At(2))
+	case "exp":
+		ops := n.Rest(2)
+		for i := 0; i < len(ops); i += 2 {
+			if !literal(ops[i]) {
+				return false
+			}
+		}
+		for i := 1; i < len(ops); i += 2 {
+			if ops[i] == "and" || ops[i] == "or" {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // ctorParams returns the constructor of a class, inherited from a class

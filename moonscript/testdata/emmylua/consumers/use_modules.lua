@@ -1,4 +1,4 @@
--- Lua code using the stubs of util, registry, greeter and globals. The
+-- Lua code using the stubs of util, registry, greeter, globals and edges. The
 -- lines marked "want:" must get that diagnostic, the others none.
 local util = require("util")
 local registry = require("registry")
@@ -54,7 +54,27 @@ local logger = Logger()
 logger:log("x")
 logger:log("x", "y") -- want: redundant-parameter
 
+-- edges
+local edges = require("edges")
+local self1 = edges.method({}, 1)
+local self2 = edges.method(1) -- want: missing-parameter
+local n1, n2 = edges.forward()
+local count = select("#", edges.forward())
+local swapped = edges.b(1)
+local swapped2 = edges.a(1, 2)
+local swapped3 = edges.b(1, 2) -- want: redundant-parameter
+local outer = edges.f(1, 2)
+local up = edges.upper("a")
+local up2 = edges.upper(1) -- want: param-type-mismatch
+local counter = edges.Counter(1)
+local limit = counter.limit
+local got = counter:get()
+local ticks = counter.tick
+
 return {
     parts, parts2, parts3, joined, notString, missing, okN, okWord, badWord, c,
     inner, v, key, tagName, te, hi, hello, cnt, fooName, wrong, version, greeting,
+    self1, self2, n1, n2, count, swapped, swapped2, swapped3, outer, up, up2, counter,
+    limit, got, ticks,
 }
+

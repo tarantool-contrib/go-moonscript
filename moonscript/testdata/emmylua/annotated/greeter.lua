@@ -47,7 +47,7 @@ do
   local _class_0
   local _parent_0 = Bar
   ---@class Foo: Bar
-  ---@field name any
+  ---@field name? any
   ---@field __class Foo.Class
   local _base_0 = {
     ---@param self Foo

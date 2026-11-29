@@ -177,7 +177,9 @@ func scanType(s string, i int) int {
 				i++
 			}
 		case isNameByte(s[i]) || s[i] == '-':
-			for i < len(s) && (isNameByte(s[i]) || (s[i] == '.' || s[i] == '-' || s[i] == '*') && i+1 < len(s) && isNameByte(s[i+1])) {
+			// emmylua's names: ".", "-" and "*" each followed by none of
+			// the three (ffi.cdata*, but T...)
+			for i < len(s) && (isNameByte(s[i]) || nameMark(s[i]) && (i+1 == len(s) || !nameMark(s[i+1]))) {
 				i++
 			}
 			if i == start {
@@ -231,6 +233,8 @@ func scanReturns(s string, i int) int {
 		return i
 	}
 }
+
+func nameMark(c byte) bool { return c == '.' || c == '-' || c == '*' }
 
 func skipBlank(s string, i int) int {
 	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {

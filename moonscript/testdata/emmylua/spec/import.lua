@@ -5,7 +5,7 @@
 local Pipeline = {}
 
 ---@param ... any
----@return any
+---@return any ...
 function Pipeline:add(...) end
 
 ---@class Pipeline.Class

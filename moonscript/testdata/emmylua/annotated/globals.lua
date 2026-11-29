@@ -19,7 +19,7 @@ do
   local _base_0 = {
     ---@param msg string
     ---@param self Logger
-    ---@return any
+    ---@return any ...
     log = function(self, msg)
       return print(msg)
     end

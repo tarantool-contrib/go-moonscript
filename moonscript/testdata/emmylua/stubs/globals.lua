@@ -5,7 +5,7 @@
 local Logger_ = {}
 
 ---@param msg string
----@return any
+---@return any ...
 function Logger_:log(msg) end
 
 ---@class Logger.Class

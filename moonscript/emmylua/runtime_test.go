@@ -180,7 +180,7 @@ func classPaths(m *module, mod string) map[*class]string {
 	}
 	walk(m.ret, mod, 0)
 	for _, name := range m.globals {
-		walk(m.gvals[name], fmt.Sprintf("global(%s, %q)", mod, name), 0)
+		walk(m.gvals[name].val, fmt.Sprintf("global(%s, %q)", mod, name), 0)
 	}
 	for changed := true; changed; {
 		changed = false
@@ -216,11 +216,22 @@ func writeClaims(b *strings.Builder, m *module, paths map[*class]string, parent 
 		what := func(s string) string { return strconv.Quote(c.typ + s) }
 		instance := map[string]bool{}
 		object := map[string]bool{"__name": true, "__base": true, "__init": true}
+		// the instance fields of the type and its parents, which hide the
+		// methods of their names
+		fields := map[string]bool{}
+		for k := c; k != nil; k = parent(k) {
+			for _, f := range k.fields {
+				fields[f.key] = true
+			}
+		}
 		// the instance type and its parents
 		for k := c; k != nil; k = parent(k) {
 			for _, mm := range k.methods {
 				instance[mm.key] = true
 				fmt.Fprintf(b, "    claim(%s, inst[%q] ~= nil)\n", what(" instance: "+mm.key), mm.key)
+				if mm.fn != nil && !mm.shadowed && !fields[mm.key] {
+					fmt.Fprintf(b, "    claim(%s, type(inst[%q]) == \"function\")\n", what(" instance: method "+mm.key), mm.key)
+				}
 			}
 			for _, f := range k.fields {
 				instance[f.key] = true

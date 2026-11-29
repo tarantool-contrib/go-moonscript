@@ -12,7 +12,7 @@ do
   local _class_0
   local _parent_0 = Shape
   ---@class Square: Shape
-  ---@field side any
+  ---@field side? any
   ---@field __class Square.Class
   local _base_0 = {
     ---@return number

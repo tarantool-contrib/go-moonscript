@@ -9,8 +9,8 @@ do
   ---@type Entry.Class
   local _class_0
   ---@class Entry
-  ---@field key any
-  ---@field value any
+  ---@field key? any
+  ---@field value? any
   ---@field __class Entry.Class
   local _base_0 = {
     ---@param self Entry

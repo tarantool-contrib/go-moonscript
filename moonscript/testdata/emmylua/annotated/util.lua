@@ -27,7 +27,7 @@ end
 local join
 ---@param sep any
 ---@param ... any
----@return any
+---@return any ...
 join = function(sep, ...)
   return table.concat({
     ...
