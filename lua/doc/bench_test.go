@@ -10,8 +10,14 @@ import (
 	"github.com/tarantool-contrib/go-moonscript/lua/parse"
 )
 
+// raceEnabled is set by race_test.go in builds with the race detector.
+var raceEnabled bool
+
 // TestLargeInputs checks that large and deeply nested annotations take
-// linear time and no unbounded recursion.
+// linear time and no unbounded recursion. The time limit holds only for
+// uninstrumented builds: the race detector and coverage slow the parser
+// down about a hundredfold on a CI runner, so there only the recursion
+// limits are checked.
 func TestLargeInputs(t *testing.T) {
 	for name, src := range map[string]string{
 		"nested":     "---@type " + strings.Repeat("(", 100000) + "\nlocal x",
@@ -28,6 +34,9 @@ func TestLargeInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 		doc.Parse(chunk)
+		if raceEnabled || testing.CoverMode() != "" {
+			continue
+		}
 		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("%s: %v", name, d)
 		}
