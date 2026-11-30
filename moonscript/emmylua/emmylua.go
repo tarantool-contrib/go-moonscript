@@ -18,10 +18,12 @@
 // comment lines, as EmmyLua binds them in Lua, and passed through as
 // written: a written @param replaces the generated one of the same name, a
 // written @class names the class, written @return lines replace all the
-// generated ones.
+// generated ones. The lines are read by lua/doc, as emmylua 0.25.1 reads
+// them; Problems returns the malformed ones.
 package emmylua
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/tarantool-contrib/go-moonscript/moonscript/ast"
@@ -54,6 +56,45 @@ func Stub(src string, opts Options) (string, error) {
 // (parse.Options.Comments).
 func StubFile(src string, f *parse.File, opts Options) string {
 	return newModule(newSource(src, f.Comments), treeOf(f), opts.Module).stub(opts)
+}
+
+// Problem is a malformed annotation in a module's comments: an error of
+// lua/doc, which reads the annotation lines of a comment block as emmylua
+// 0.25.1 reads them where the stub and the annotated Lua put them.
+type Problem struct {
+	// Line and Column are 1-based, of the source; Column counts bytes.
+	Line, Column int
+	// Kind is emmylua's code of the error: "doc-syntax-error" or
+	// "syntax-error".
+	Kind    string
+	Message string
+}
+
+func (p Problem) String() string {
+	return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Column) + ": " + p.Kind + ": " + p.Message
+}
+
+// Problems returns the malformed annotations of a module parsed with its
+// comments (parse.Options.Comments), in source order. A written line goes
+// into the stub and the annotated Lua as written, malformed or not.
+func Problems(src string, f *parse.File) []Problem {
+	s := newSource(src, f.Comments)
+	var out []Problem
+	for _, b := range s.blocks() {
+		for _, e := range b.errs {
+			off := e.Span.Start
+			// a tag cut short: emmylua's error is at the token after it,
+			// the next line's "---"; the line the tag is on ends there
+			for i := 1; i < len(b.lines); i++ {
+				if b.lines[i].pos == off {
+					off = b.lines[i-1].pos + len(b.lines[i-1].text)
+				}
+			}
+			ln := s.line(off)
+			out = append(out, Problem{Line: ln, Column: off - s.starts[ln-1] + 1, Kind: e.Kind.String(), Message: e.Message})
+		}
+	}
+	return out
 }
 
 // ModuleName returns the name require takes for the module at path, a

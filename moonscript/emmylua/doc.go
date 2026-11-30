@@ -1,30 +1,37 @@
 package emmylua
 
-// The recognizer of annotation lines: it knows a line's tag and, for the
-// tags whose generated counterpart a written line replaces, its name (and,
-// for @param, whether it is optional and its type, which the constructor's
-// overload repeats). Everything else of a line is passed through as
-// written. lua/doc will parse the annotations instead and report the
-// malformed ones.
+// The annotation lines of a comment block, read by lua/doc as emmylua
+// 0.25.1 reads them: a line's tag and, for the tags whose generated
+// counterpart a written line replaces, its name (and, for @param and
+// @field, whether it is optional and its type, which the constructor's
+// overload repeats). The line itself is passed through as written; what
+// lua/doc finds malformed is reported (Problems).
 
-import "strings"
+import (
+	"strings"
 
-// docLine is a recognized annotation line.
+	luaast "github.com/tarantool-contrib/go-moonscript/lua/ast"
+	"github.com/tarantool-contrib/go-moonscript/lua/doc"
+)
+
+// docLine is an annotation line.
 type docLine struct {
 	// text is the line as written, from its "---"
 	text string
 	// tag is the tag without "@" ("param", "return", ...), "|" for a
 	// "---|" continuation line, "" for a description line
 	tag string
-	// name: @param, @field, @class, @alias, @enum: the name
+	// name: @param, @field, @class, @interface, @alias, @enum: the name
 	name string
 	// optional: @param, @field: a "?" after the name
 	optional bool
-	// typ: @param, @field, @type, @return: the type expression (best
-	// effort)
+	// typ: @param, @field, @type, @return: the (first) type expression as
+	// written
 	typ string
 	// index is the line's index in its block
 	index int
+	// pos is the 0-based offset of the line's "---" in the source
+	pos int
 }
 
 // isDocComment reports whether a comment (from its "--") is an annotation
@@ -33,212 +40,96 @@ func isDocComment(text string) bool {
 	return strings.HasPrefix(text, "---") && !strings.HasPrefix(text, "----")
 }
 
-func recognize(text string) docLine {
-	d := docLine{text: text}
-	s := strings.TrimPrefix(text, "---")
-	if strings.HasPrefix(s, "|") {
-		d.tag = "|"
-		return d
+// readLines parses the annotation lines of a block, whose "---" are at
+// the offsets of lines[i].pos of src, with lua/doc, as emmylua reads
+// them in the compiled Lua: those lines alone, one after the other. It
+// fills each line's tag, name, optional and type and returns the errors.
+func readLines(src string, lines []docLine) []*doc.Error {
+	spans := make([]luaast.Span, len(lines))
+	for i, l := range lines {
+		spans[i] = luaast.Span{Start: l.pos, End: l.pos + len(l.text)}
 	}
-	s = strings.TrimLeft(s, " \t")
-	if !strings.HasPrefix(s, "@") {
-		return d
-	}
-	s = s[1:]
-	n := 0
-	for n < len(s) && (isNameByte(s[n]) || s[n] == '_') {
-		n++
-	}
-	d.tag, s = s[:n], s[n:]
-	switch d.tag {
-	case "param":
-		s = strings.TrimLeft(s, " \t")
-		if strings.HasPrefix(s, "...") {
-			d.name, s = "...", s[3:]
-		} else {
-			d.name, s = cutName(s, false)
+	b := doc.ParseBlock([]byte(src), spans)
+	text := func(t doc.Type) string {
+		if t == nil {
+			return ""
 		}
-		if strings.HasPrefix(s, "?") {
-			d.optional, s = true, s[1:]
+		s := t.Span()
+		if s.Start < 0 || s.End > len(src) || s.Start > s.End {
+			return ""
 		}
-		d.typ = typeExtent(s)
-	case "field":
-		s = skipFlags(s)
-		for {
-			w, rest := cutName(strings.TrimLeft(s, " \t"), false)
-			if w != "private" && w != "protected" && w != "public" && w != "package" && w != "readonly" {
-				break
+		return src[s.Start:s.End]
+	}
+	at := func(off int) *docLine {
+		for i := len(lines) - 1; i >= 0; i-- {
+			if lines[i].pos <= off {
+				return &lines[i]
 			}
-			s = rest
 		}
-		s = strings.TrimLeft(s, " \t")
-		if strings.HasPrefix(s, "[") {
-			end := balanced(s, 0)
-			d.name, s = s[:end], s[end:]
-		} else {
-			d.name, s = cutName(s, false)
-		}
-		if strings.HasPrefix(s, "?") {
-			d.optional, s = true, s[1:]
-		}
-		d.typ = typeExtent(s)
-	case "class", "alias", "enum", "interface":
-		d.name, _ = cutName(strings.TrimLeft(skipFlags(s), " \t"), true)
-	case "type", "return":
-		d.typ = typeExtent(s)
+		return nil
 	}
-	return d
+	for i := range lines {
+		if strings.HasPrefix(lines[i].text, "---|") {
+			lines[i].tag = "|"
+		}
+	}
+	for _, t := range b.Tags {
+		base := t.Base()
+		l := at(base.TagSpan.Start)
+		if l == nil || l.tag == "|" {
+			continue
+		}
+		l.tag = base.Tag
+		switch t := t.(type) {
+		case *doc.ParamTag:
+			switch {
+			case t.Vararg:
+				l.name = "..."
+			case t.Name != nil:
+				l.name = t.Name.Name
+			}
+			l.optional, l.typ = t.Optional, text(t.Type)
+		case *doc.FieldTag:
+			// the key a member has: name, ["name"] and [1] by their
+			// value, [K] by its type
+			if k := t.Key; k != nil {
+				switch k.Kind {
+				case doc.KeyString:
+					if len(k.Text) >= 2 {
+						l.name = k.Text[1 : len(k.Text)-1]
+					}
+				case doc.KeyType:
+					l.name = "[" + text(k.Type) + "]"
+				default:
+					l.name = k.Text
+				}
+			}
+			l.optional, l.typ = t.Optional, text(t.Type)
+		case *doc.ClassTag:
+			if t.Name != nil {
+				l.name = t.Name.Name
+			}
+		case *doc.AliasTag:
+			if t.Name != nil {
+				l.name = t.Name.Name
+			}
+		case *doc.EnumTag:
+			if t.Name != nil {
+				l.name = t.Name.Name
+			}
+		case *doc.TypeTag:
+			if len(t.Types) > 0 {
+				l.typ = text(t.Types[0])
+			}
+		case *doc.ReturnTag:
+			if len(t.Returns) > 0 {
+				l.typ = text(t.Returns[0].Type)
+			}
+		}
+	}
+	return b.Errors
 }
 
 func isNameByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
-}
-
-// cutName splits a name off s: an identifier and, for a doc name (dots),
-// the dotted parts of emmylua's read_doc_name.
-func cutName(s string, dots bool) (name, rest string) {
-	n := 0
-	for n < len(s) && (isNameByte(s[n]) || dots && (s[n] == '.' || s[n] == '-') && n+1 < len(s) && isNameByte(s[n+1])) {
-		n++
-	}
-	return s[:n], s[n:]
-}
-
-// skipFlags skips the "(flags)" a tag may start with.
-func skipFlags(s string) string {
-	t := strings.TrimLeft(s, " \t")
-	if strings.HasPrefix(t, "(") {
-		return t[balanced(t, 0):]
-	}
-	return s
-}
-
-// balanced returns the offset after the bracketed group that starts at i
-// (or the end of s when it is not closed).
-func balanced(s string, i int) int {
-	depth := 0
-	for ; i < len(s); i++ {
-		switch s[i] {
-		case '(', '[', '{', '<':
-			depth++
-		case ')', ']', '}', '>':
-			depth--
-			if depth == 0 {
-				return i + 1
-			}
-		case '"', '\'':
-			q := s[i]
-			for i++; i < len(s) && s[i] != q; i++ {
-			}
-		}
-	}
-	return len(s)
-}
-
-// typeExtent returns the type expression that starts s (after white
-// space), up to the description: names, literals, function types,
-// bracketed parts, unions and suffixes.
-func typeExtent(s string) string {
-	s = strings.TrimLeft(s, " \t")
-	i := scanType(s, 0)
-	return strings.TrimRight(s[:i], " \t")
-}
-
-func scanType(s string, i int) int {
-	for {
-		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
-			i++
-		}
-		start := i
-		switch {
-		case i >= len(s):
-			return i
-		case strings.HasPrefix(s[i:], "fun(") || strings.HasPrefix(s[i:], "fun<"):
-			i += 3
-			if s[i] == '<' {
-				i = balanced(s, i)
-			}
-			if i < len(s) && s[i] == '(' {
-				i = balanced(s, i)
-			}
-			if j := skipBlank(s, i); j < len(s) && s[j] == ':' {
-				i = scanReturns(s, j+1)
-			}
-		case s[i] == '(' || s[i] == '[' || s[i] == '{':
-			i = balanced(s, i)
-		case s[i] == '"' || s[i] == '\'' || s[i] == '`':
-			q := s[i]
-			for i++; i < len(s) && s[i] != q; i++ {
-			}
-			i = min(i+1, len(s))
-		case strings.HasPrefix(s[i:], "..."):
-			i += 3
-			for i < len(s) && isNameByte(s[i]) {
-				i++
-			}
-		case isNameByte(s[i]) || s[i] == '-':
-			// emmylua's names: ".", "-" and "*" each followed by none of
-			// the three (ffi.cdata*, but T...)
-			for i < len(s) && (isNameByte(s[i]) || nameMark(s[i]) && (i+1 == len(s) || !nameMark(s[i+1]))) {
-				i++
-			}
-			if i == start {
-				i++
-			}
-		default:
-			return start
-		}
-		// suffixes: T[], T<...>, T?, T...
-		for i < len(s) {
-			switch {
-			case strings.HasPrefix(s[i:], "[]"):
-				i += 2
-			case s[i] == '<':
-				i = balanced(s, i)
-			case s[i] == '?':
-				i++
-			case strings.HasPrefix(s[i:], "..."):
-				i += 3
-			default:
-				goto ops
-			}
-		}
-	ops:
-		j := skipBlank(s, i)
-		if j < len(s) && (s[j] == '|' || s[j] == '&') {
-			i = j + 1
-			continue
-		}
-		return i
-	}
-}
-
-// scanReturns scans the return list of a function type after its ":".
-func scanReturns(s string, i int) int {
-	i = skipBlank(s, i)
-	if i < len(s) && s[i] == '(' {
-		return balanced(s, i)
-	}
-	for {
-		// a named return: name: type
-		if n, rest := cutName(s[i:], false); n != "" && strings.HasPrefix(strings.TrimLeft(rest, " \t"), ":") {
-			i = skipBlank(s, len(s)-len(strings.TrimLeft(rest, " \t"))+1)
-		}
-		i = scanType(s, i)
-		j := skipBlank(s, i)
-		if j < len(s) && s[j] == ',' {
-			i = j + 1
-			continue
-		}
-		return i
-	}
-}
-
-func nameMark(c byte) bool { return c == '.' || c == '-' || c == '*' }
-
-func skipBlank(s string, i int) int {
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
-		i++
-	}
-	return i
 }

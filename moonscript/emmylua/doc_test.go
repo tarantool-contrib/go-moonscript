@@ -3,6 +3,8 @@ package emmylua
 import (
 	"strings"
 	"testing"
+
+	"github.com/tarantool-contrib/go-moonscript/moonscript/parse"
 )
 
 func TestRecognize(t *testing.T) {
@@ -24,8 +26,13 @@ func TestRecognize(t *testing.T) {
 		{"---@param ... string...", "param", "...", "string...", false},
 		{"---@param x { a: integer, b?: string } desc", "param", "x", "{ a: integer, b?: string }", false},
 		{"---@field private count integer", "field", "count", "integer", false},
-		{"---@field (partial) readonly x? number", "field", "x", "number", true},
-		{`---@field ["end"] any`, "field", `["end"]`, "any", false},
+		{"---@field (partial) private x? number", "field", "x", "number", true},
+		{`---@field ["end"] any`, "field", "end", "any", false},
+		{"---@field [1] any", "field", "1", "any", false},
+		{"---@field [string] integer", "field", "[string]", "integer", false},
+		{"---@interface Shape", "interface", "Shape", "", false},
+		{"---@enum Color", "enum", "Color", "", false},
+		{"--- @param self", "param", "self", "", false},
 		{"---@class (exact) a.b.Foo: Bar desc", "class", "a.b.Foo", "", false},
 		{"---@alias Sep string", "alias", "Sep", "", false},
 		{"---@return string? err Error message", "return", "", "string?", false},
@@ -36,7 +43,9 @@ func TestRecognize(t *testing.T) {
 		{"--- A description.", "", "", "", false},
 		{"---", "", "", "", false},
 	} {
-		d := recognize(tc.text)
+		lines := []docLine{{text: tc.text}}
+		readLines(tc.text, lines)
+		d := lines[0]
 		if d.tag != tc.tag || d.name != tc.name || d.typ != tc.typ || d.optional != tc.optional || d.text != tc.text {
 			t.Errorf("%q: tag %q name %q type %q optional %v, want %q %q %q %v",
 				tc.text, d.tag, d.name, d.typ, d.optional, tc.tag, tc.name, tc.typ, tc.optional)
@@ -45,6 +54,33 @@ func TestRecognize(t *testing.T) {
 	for text, want := range map[string]bool{"---@x": true, "--- x": true, "---": true, "----": false, "-- x": false, "--------": false} {
 		if got := isDocComment(text); got != want {
 			t.Errorf("isDocComment(%q) = %v", text, got)
+		}
+	}
+}
+
+func TestProblems(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"none", "---@param x integer\n---@return number desc\nf = (x) -> x\n{:f}", nil},
+		// emmylua's error is at the next line's "---": the tag's line ends there
+		{"a tag cut short", "---@param x\n---@return number\nf = (x) -> x\n{:f}", []string{"1:12: doc-syntax-error: expect type"}},
+		{"cut short last", "---@return number\n---@param x\nf = (x) -> x\n{:f}", []string{"2:12: doc-syntax-error: expect type"}},
+		{"readonly without a visibility", "class A\n  ---@field readonly y number\n  new: => @y = 1\nA", []string{"2:13: doc-syntax-error: expect field name or '[', but get TkDocReadonly"}},
+		{"in a function", "f = ->\n  ---@type\n  x = 1\n  x\n{:f}", []string{"2:11: doc-syntax-error: expect type"}},
+		{"not an annotation", "-- @param x\n---- @param y\nf = (x) -> x\n{:f}", nil},
+	} {
+		f, err := parse.Parse(tc.src, parse.Options{Comments: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range Problems(tc.src, f) {
+			got = append(got, p.String())
+		}
+		if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

@@ -152,6 +152,32 @@ func TestEmmyLuaAnnotate(t *testing.T) {
 	}
 }
 
+// TestEmmyLuaWarnings: with --emmylua-stubs or --emmylua-annotate, moonc
+// warns of the malformed annotations, at the line of the tag, and writes
+// them as written; without, it says nothing.
+func TestEmmyLuaWarnings(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"src/a.moon": "---@param x\n---@return number\nf = (x) -> x\n{:f}\n",
+	})
+	want := "src/a.moon:1:12: warning: doc-syntax-error: expect type\n"
+	code, stdout, stderr := runMoonc(t, dir, "--emmylua-stubs", "stubs", "-t", "build", "src")
+	if code != 0 || !strings.Contains(stderr, want) {
+		t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, stdout, stderr, want)
+	}
+	if stub := readFile(t, filepath.Join(dir, "stubs/src/a.lua")); !strings.Contains(stub, "---@param x\n---@return number\nfunction M.f(x) end") {
+		t.Errorf("stub:\n%s", stub)
+	}
+	code, _, stderr = runMoonc(t, dir, "--emmylua-annotate", "-p", "src/a.moon")
+	if code != 0 || stderr != want {
+		t.Errorf("--emmylua-annotate: exit %d, stderr %q", code, stderr)
+	}
+	code, _, stderr = runMoonc(t, dir, "-p", "src/a.moon")
+	if code != 0 || stderr != "" {
+		t.Errorf("plain: exit %d, stderr %q", code, stderr)
+	}
+}
+
 func TestEmmyLuaUsageErrors(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.moon": "x = 1\n"})

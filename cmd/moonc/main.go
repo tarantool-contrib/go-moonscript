@@ -452,6 +452,17 @@ func compileFileText(text string, opts compileOpts) (string, error) {
 		Correlate: opts.correlate,
 		Source:    text,
 	}
+	if opts.stub != nil || opts.annotate {
+		// what emmylua will report in the written annotations, where
+		// they are written
+		fname := opts.fname
+		if fname == "" {
+			fname = "stdin"
+		}
+		for _, p := range emmylua.Problems(text, file) {
+			fmt.Fprintf(os.Stderr, "%s:%d:%d: warning: %s: %s\n", fname, p.Line, p.Column, p.Kind, p.Message)
+		}
+	}
 	if opts.stub != nil {
 		stub = emmylua.StubFile(text, file, emmylua.Options{Module: opts.module})
 	}

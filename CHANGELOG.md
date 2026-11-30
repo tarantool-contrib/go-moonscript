@@ -70,7 +70,9 @@ of the Go Lua tooling of tarantool-contrib.
   EmmyLua annotations written in the `.moon` comments (`---@param`,
   `---@return`, `---@class`, any `---@` tag, `---|` and `---`
   descriptions) bind by EmmyLua's rule and go in as written, replacing the
-  generated ones. Go API: `moonscript.EmmyLuaStub`,
+  generated ones; they are read by `lua/doc` as emmylua 0.25.1 reads them,
+  and moonc warns of a malformed one at its line of the source
+  (`emmylua.Problems`). Go API: `moonscript.EmmyLuaStub`,
   `moonscript.Options.EmmyLuaAnnotate`, package `moonscript/emmylua`, and
   `parse.Parse` with `parse.Options{Comments: true}`, which keeps the
   comments of the source (the tree is the same). Checked with

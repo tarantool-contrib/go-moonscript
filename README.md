@@ -265,8 +265,13 @@ format = (value, width = 8) -> ...
 - the blocks that declare types (`---@class`, `---@alias`, `---@enum`)
   bound to nothing the stub declares are written apart.
 
-The annotations are not checked (a malformed one goes into the stub as it
-is).
+The annotation lines are read as emmylua 0.25.1 reads them where the stub
+puts them (by `lua/doc`): a tag, a name, a type mean what they mean to
+emmylua. A malformed one still goes into the stub as it is, and moonc
+warns of it, with `--emmylua-stubs` or `--emmylua-annotate`, at its line
+of the `.moon` source (`a.moon:1:12: warning: doc-syntax-error: expect
+type`; the exit status does not change); the Go API is
+`emmylua.Problems`. Nothing else is checked: a type name is not resolved.
 
 `moonc --emmylua-annotate` writes the same annotations (written and
 generated) into the compiled Lua, before the declarations they describe,

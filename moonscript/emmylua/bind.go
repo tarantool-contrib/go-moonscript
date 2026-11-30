@@ -8,6 +8,7 @@ package emmylua
 import (
 	"sort"
 
+	"github.com/tarantool-contrib/go-moonscript/lua/doc"
 	"github.com/tarantool-contrib/go-moonscript/moonscript/ast"
 	"github.com/tarantool-contrib/go-moonscript/moonscript/parse"
 )
@@ -17,6 +18,8 @@ import (
 type block struct {
 	first, last int // lines, 1-based
 	lines       []docLine
+	// errs are lua/doc's errors of the lines
+	errs []*doc.Error
 }
 
 // has reports whether the block has a line with the tag.
@@ -98,14 +101,13 @@ func (s *source) blocks() []*block {
 		}
 		cur.last = ln
 		if isDocComment(c.Text) {
-			l := recognize(c.Text)
-			l.index = len(cur.lines)
-			cur.lines = append(cur.lines, l)
+			cur.lines = append(cur.lines, docLine{text: c.Text, index: len(cur.lines), pos: off})
 		}
 	}
 	kept := out[:0]
 	for _, b := range out {
 		if len(b.lines) > 0 {
+			b.errs = readLines(s.text, b.lines)
 			kept = append(kept, b)
 		}
 	}
