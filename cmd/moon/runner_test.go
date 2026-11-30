@@ -58,6 +58,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const runAsMoon = "GO_MOONSCRIPT_RUN_MOON"
@@ -289,6 +290,17 @@ var smokeSkips = map[string]string{
 	"docs_reference_097": "uses the lpeg global that the reference's lpeg C module sets",
 }
 
+// smokeToday are the upstream scripts whose output depends on the day
+// they run: the reference's, recorded on another day, made today's.
+var smokeToday = map[string]func(*result){
+	// unless os.date("%A") == "Monday": print "it is not Monday!"
+	"docs_reference_061": func(r *result) {
+		if time.Now().Weekday() == time.Monday {
+			r.stdout = ""
+		}
+	},
+}
+
 // smokeSkipsLuaJIT are the upstream scripts whose output can't match
 // luajit's, with the reason.
 var smokeSkipsLuaJIT = map[string]string{
@@ -344,6 +356,9 @@ func testSmoke(t *testing.T, d dialect, skips map[string]string) {
 			}
 			if reason, ok := skips[name]; ok {
 				t.Skip(reason)
+			}
+			if fix := smokeToday[name]; fix != nil {
+				fix(&want)
 			}
 			compareResults(t, want, runMoonIn(t, d, smokeDir, script))
 		})
